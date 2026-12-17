@@ -1,4 +1,4 @@
-import { middleware } from '../../middleware';
+import { middleware } from '@web/middleware';
 import { NextRequest } from 'next/server';
 
 let mockGetUser = jest.fn();

@@ -1,4 +1,4 @@
-import { RetrievalAgent } from './index';
+import { RetrievalAgent } from '@repo/retrieval';
 
 function agent(chunkSize = 1000, chunkOverlap = 200) {
   return new RetrievalAgent({

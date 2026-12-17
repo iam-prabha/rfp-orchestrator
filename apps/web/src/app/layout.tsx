@@ -33,11 +33,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html
-      lang="en"
-      className={`${newsreader.variable} ${publicSans.variable}`}
-      suppressHydrationWarning
-    >
+    <html lang="en" className={`${newsreader.variable} ${publicSans.variable}`}>
       <body>
         <Providers>{children}</Providers>
       </body>

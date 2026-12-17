@@ -1,4 +1,4 @@
-import { calculateExplainableConfidence } from './confidence';
+import { calculateExplainableConfidence } from '@repo/orchestrator';
 import type { SearchResult } from '@repo/shared';
 
 describe('calculateExplainableConfidence', () => {

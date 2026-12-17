@@ -1,4 +1,4 @@
-import { DraftingAgent } from './index';
+import { DraftingAgent } from '@repo/drafting';
 
 jest.mock('@supabase/supabase-js', () => ({
   createClient: jest.fn(() => ({

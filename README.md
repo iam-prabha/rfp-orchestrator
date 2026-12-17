@@ -27,6 +27,9 @@ AI-powered multi-agent system that automates responding to enterprise Request fo
 │   ├── orchestrator/   # Review policies, confidence scoring & export service
 │   ├── retrieval/      # Semantic chunking, embeddings & pgvector search
 │   └── shared/         # Common TypeScript types, AI providers & retry utils
+├── tests/
+│   ├── unit/           # Jest unit tests (npm test)
+│   └── e2e/            # Playwright end-to-end specs (npm run test:e2e)
 └── spec/               # Plain-language project tracker and agent skills guide
 ```
 
@@ -35,7 +38,7 @@ AI-powered multi-agent system that automates responding to enterprise Request fo
 ## Quick Start
 
 ### 1. Prerequisites
-- Node.js `20.x` or `24.x`
+- Node.js `24.x`
 - npm `10.x`
 - Supabase project (with PostgreSQL `pgvector`)
 - NVIDIA NIM API Key
@@ -67,10 +70,10 @@ NVIDIA_LLM_MODEL=meta/llama-3.2-11b-vision-instruct
 # Start development server
 npm run dev
 
-# Run automated unit/integration test suite
+# Run automated unit/integration tests (tests/unit)
 npm test
 
-# Run end-to-end browser tests (Playwright)
+# Run end-to-end browser tests (tests/e2e, Playwright)
 npm run test:e2e
 
 # Run Playwright in interactive visual UI mode

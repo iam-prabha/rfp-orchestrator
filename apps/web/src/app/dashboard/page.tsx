@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowRight, FileText, Upload } from 'lucide-react';
+import { FileText, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { createServerClient } from '@/lib/supabase';
 import { NavbarProfile } from '@/components/navbar-profile';
@@ -98,19 +98,24 @@ export default async function DashboardPage() {
                         <p className="truncate font-medium text-foreground">{rfp.title}</p>
                         <StatusPill status={rfp.status} />
                       </div>
-                      <p className="mt-1 text-xs tabular-nums text-muted-foreground">
-                        {formatFileSize(rfp.fileSize)} · {formatDate(rfp.createdAt)}
-                        {typeof rfp.chunkCount === 'number' && rfp.status === 'ready'
-                          ? ` · ${rfp.chunkCount} sections indexed`
-                          : ''}
+                      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-muted-foreground">
+                        <span>{formatFileSize(rfp.fileSize)}</span>
+                        <span className="h-3 w-px bg-border" aria-hidden="true" />
+                        <span>{formatDate(rfp.createdAt)}</span>
+                        {rfp.status === 'ready' && typeof rfp.chunkCount === 'number' && rfp.chunkCount > 0 && (
+                          <>
+                            <span className="h-3 w-px bg-border" aria-hidden="true" />
+                            <span>{rfp.chunkCount} sections indexed</span>
+                          </>
+                        )}
                       </p>
 
                       {rfp.status === 'ready' && (
                         <Link
                           href={`/dashboard/rfp/${rfp.id}/review`}
-                          className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-ink underline-offset-4 hover:underline"
+                          className="mt-2 inline-flex text-sm font-medium text-ink underline-offset-4 hover:underline"
                         >
-                          Review and draft <ArrowRight className="h-3.5 w-3.5" />
+                          Review and draft
                         </Link>
                       )}
 

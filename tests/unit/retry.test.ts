@@ -1,4 +1,4 @@
-import { withRetry } from './retry';
+import { withRetry } from '@repo/shared';
 
 describe('withRetry', () => {
   it('resolves immediately when fn succeeds on first attempt', async () => {

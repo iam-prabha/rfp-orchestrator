@@ -51,9 +51,10 @@ a different color inside a headline, middle-dot meta strings.
 
 ## Dark mode
 
-Defined but inert (`class` strategy, no toggle shipped). Dark is the same theme
-with paper and ink swapped: `#0C121B` ground, `#EDE9E1` text, rules at
-`#2A323F`.
+Not shipped. The app renders Ink & Paper only; the previously defined `.dark`
+class variables were removed rather than left inert. If dark mode is added
+later, treat it as the same theme with paper and ink swapped: `#0C121B` ground,
+`#EDE9E1` text, rules at `#2A323F`.
 
 ## Best Used For
 

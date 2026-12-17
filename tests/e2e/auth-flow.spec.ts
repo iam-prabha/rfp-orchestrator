@@ -36,17 +36,17 @@ test.describe('Authentication & Navigation Flow (Zero-DB Mocked)', () => {
     await expect(loginLink).toBeVisible();
     await loginLink.click();
 
-    // Verify redirected to login page
-    await expect(page).toHaveURL(/\/login/);
-    await expect(page.getByRole('heading', { name: /welcome back/i })).toBeVisible();
+    // Verify redirected to login page (allow for a cold dev-server compile)
+    await expect(page).toHaveURL(/\/login/, { timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: /welcome back/i })).toBeVisible({ timeout: 20_000 });
   });
 
   test('redirects unauthenticated user from protected dashboard to /login', async ({ page }) => {
     await page.goto('/dashboard');
 
     // Redirects unauthenticated user to /login
-    await expect(page).toHaveURL(/\/login/);
-    await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible();
+    await expect(page).toHaveURL(/\/login/, { timeout: 20_000 });
+    await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible({ timeout: 20_000 });
   });
 
   test('login form shows error when invalid credentials are provided without contacting Supabase', async ({ page }) => {

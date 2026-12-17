@@ -26,7 +26,7 @@ export default async function ProfilePage() {
   return (
     <main className="min-h-screen bg-background">
       <header className="border-b border-border bg-card">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-3 lg:px-8">
+        <div className="mx-auto flex max-w-2xl items-center justify-between px-6 py-3 lg:px-8">
           <Logo href="/dashboard" size="sm" />
           <Link href="/dashboard" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-ink">
             <ArrowLeft className="h-4 w-4" /> Back to workspace

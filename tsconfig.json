@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["apps/web/src/*"],
+      "@web/*": ["apps/web/*"],
+      "@repo/shared": ["packages/shared/src/index.ts"],
+      "@repo/shared/*": ["packages/shared/src/*"],
+      "@repo/retrieval": ["packages/retrieval/src/index.ts"],
+      "@repo/retrieval/*": ["packages/retrieval/src/*"],
+      "@repo/drafting": ["packages/drafting/src/index.ts"],
+      "@repo/drafting/*": ["packages/drafting/src/*"],
+      "@repo/ingestion": ["packages/ingestion/src/index.ts"],
+      "@repo/ingestion/*": ["packages/ingestion/src/*"],
+      "@repo/orchestrator": ["packages/orchestrator/src/index.ts"],
+      "@repo/orchestrator/*": ["packages/orchestrator/src/*"]
+    },
+    "types": ["node", "jest"]
+  },
+  "include": ["tests/**/*.ts", "tests/**/*.tsx", "playwright.config.ts"]
+}

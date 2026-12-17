@@ -93,7 +93,6 @@ export function RfpUploadForm() {
     const { error: recordError } = await supabase.from('rfps').insert({
       id: rfpId,
       title: file.name,
-      clientName: 'Unknown Client',
       status: 'uploaded',
       fileName: file.name,
       fileSize: file.size,
@@ -142,7 +141,7 @@ export function RfpUploadForm() {
   return (
     <main className="min-h-screen bg-background">
       <header className="border-b border-border bg-card">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3 lg:px-8">
+        <div className="mx-auto flex max-w-xl items-center justify-between px-6 py-3 lg:px-8">
           <Logo href="/dashboard" size="sm" />
           <Link href="/dashboard" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-ink">
             <ArrowLeft className="h-4 w-4" /> Back to workspace

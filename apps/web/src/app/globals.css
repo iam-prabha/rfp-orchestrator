@@ -44,40 +44,6 @@
     --radius: 0.5rem;
   }
 
-  .dark {
-    --background: 218 40% 8%;
-    --foreground: 45 20% 92%;
-
-    --card: 218 35% 11%;
-    --card-foreground: 45 20% 92%;
-    --popover: 218 35% 11%;
-    --popover-foreground: 45 20% 92%;
-
-    --primary: 45 20% 92%;
-    --primary-foreground: 218 40% 8%;
-
-    --secondary: 218 25% 16%;
-    --secondary-foreground: 45 20% 92%;
-
-    --muted: 218 25% 14%;
-    --muted-foreground: 42 10% 65%;
-
-    --accent: 218 25% 18%;
-    --accent-foreground: 45 20% 92%;
-
-    --destructive: 0 45% 48%;
-    --destructive-foreground: 45 20% 96%;
-
-    --attention: 34 75% 55%;
-    --attention-foreground: 218 40% 8%;
-
-    --verified: 152 40% 52%;
-    --verified-foreground: 218 40% 8%;
-
-    --border: 218 20% 20%;
-    --input: 218 20% 22%;
-    --ring: 45 30% 70%;
-  }
 
   * {
     @apply border-border;
@@ -108,9 +74,10 @@
     background-color: hsl(var(--ink));
     color: hsl(var(--paper));
   }
+}
 
-  .dark ::selection {
-    background-color: hsl(var(--foreground));
-    color: hsl(var(--background));
+@layer components {
+  .skeleton {
+    @apply animate-pulse rounded-sm bg-muted motion-reduce:animate-none;
   }
 }

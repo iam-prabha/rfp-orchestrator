@@ -1,4 +1,4 @@
-import { QuestionExtractionAgent } from './question-extractor';
+import { QuestionExtractionAgent } from '@repo/ingestion';
 import type { CompletionProvider } from '@repo/shared';
 
 describe('QuestionExtractionAgent', () => {

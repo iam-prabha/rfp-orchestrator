@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { AnswerText } from '@/components/answer-text';
 import { createClient } from '@/lib/supabase';
 
 interface QuestionWithAnswer {
@@ -404,9 +405,33 @@ export default function RfpReviewPage({ params }: { params: { id: string } }) {
       </div>
 
       {loading ? (
-        <div className="flex flex-1 flex-col items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          <p className="mt-3 text-sm text-muted-foreground">Loading questionnaire…</p>
+        <div
+          className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[20rem_minmax(0,1fr)]"
+          aria-busy="true"
+        >
+          <aside className="flex min-h-0 flex-col border-b border-border bg-card lg:border-b-0 lg:border-r">
+            <div className="shrink-0 space-y-3 border-b border-border p-4">
+              <div className="skeleton h-9 w-full rounded-md" />
+              <div className="skeleton h-5 w-2/3" />
+            </div>
+            <ul className="divide-y divide-border">
+              {Array.from({ length: 7 }).map((_, index) => (
+                <li key={index} className="px-4 py-3">
+                  <div className="skeleton h-3.5 w-11/12" />
+                  <div className="skeleton mt-2 h-3 w-1/3" />
+                </li>
+              ))}
+            </ul>
+          </aside>
+          <div className="px-6 py-8 sm:px-10 sm:py-10">
+            <div className="max-w-measure">
+              <div className="skeleton h-3 w-48" />
+              <div className="skeleton mt-4 h-8 w-4/5" />
+              <div className="skeleton mt-2 h-8 w-3/5" />
+              <div className="skeleton mt-8 h-44 w-full rounded-lg" />
+            </div>
+          </div>
+          <span className="sr-only">Loading questionnaire…</span>
         </div>
       ) : questions.length === 0 ? (
         <div className="flex flex-1 items-center justify-center px-6">
@@ -439,7 +464,7 @@ export default function RfpReviewPage({ params }: { params: { id: string } }) {
                 />
               </div>
 
-              <div className="flex flex-wrap gap-1" role="tablist" aria-label="Filter by status">
+              <div className="grid grid-cols-4 gap-1" role="group" aria-label="Filter by status">
                 {(
                   [
                     ['all', 'All', stats.total],
@@ -451,10 +476,9 @@ export default function RfpReviewPage({ params }: { params: { id: string } }) {
                   <button
                     key={value}
                     type="button"
-                    role="tab"
-                    aria-selected={statusFilter === value}
+                    aria-pressed={statusFilter === value}
                     onClick={() => setStatusFilter(value)}
-                    className={`rounded-sm px-2 py-1 text-xs font-medium tabular-nums transition-colors ${
+                    className={`rounded-sm px-1 py-1 text-[11px] font-medium tabular-nums transition-colors ${
                       statusFilter === value
                         ? 'bg-ink text-paper'
                         : 'text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -745,9 +769,9 @@ function QuestionPane({
                     </p>
                     {a.finalAnswer && <Badge variant="outline">Edited by a reviewer</Badge>}
                   </div>
-                  <p className="prose-answer mt-4 whitespace-pre-line text-foreground">
-                    {a.finalAnswer || a.generatedAnswer}
-                  </p>
+                  <div className="mt-4">
+                    <AnswerText value={a.finalAnswer || a.generatedAnswer} />
+                  </div>
                 </article>
 
                 {hasSources && (
