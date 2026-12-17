@@ -49,7 +49,7 @@ export function RfpUploadForm() {
     }
     if (selectedFile.size === 0 || selectedFile.size > MAX_FILE_SIZE) {
       setFile(null);
-      setError('Files must be larger than 0 bytes and no bigger than 10 MB.');
+      setError('Choose a non-empty file under 10 MB.');
       return;
     }
     setFile(selectedFile);
@@ -138,44 +138,66 @@ export function RfpUploadForm() {
   }
 
   const stageLabel = uploadStage === 'uploading' ? 'Uploading…' : uploadStage === 'extracting' ? 'Extracting text…' : 'Preparing document…';
+
   return (
-    <main className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 lg:px-8">
+    <main className="min-h-screen bg-background">
+      <header className="border-b border-border bg-card">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3 lg:px-8">
           <Logo href="/dashboard" size="sm" />
-          <Link href="/dashboard" className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-950">
+          <Link href="/dashboard" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-ink">
             <ArrowLeft className="h-4 w-4" /> Back to workspace
           </Link>
         </div>
       </header>
-      <section className="mx-auto max-w-2xl px-6 py-16 lg:px-8">
-        <p className="text-sm font-medium text-blue-600">New RFP</p>
-        <h1 className="mt-3 text-4xl font-semibold tracking-tight">Upload a questionnaire</h1>
-        <p className="mt-4 text-slate-600">Add the original document to start a response workspace. We’ll extract its text and prepare it for retrieval.</p>
-        <form onSubmit={handleSubmit} className="mt-10 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-          <label htmlFor="rfp-file" className="flex cursor-pointer flex-col items-center rounded-xl border-2 border-dashed border-slate-300 px-6 py-12 text-center transition hover:border-blue-400 hover:bg-blue-50/30">
-            <FileUp className="h-8 w-8 text-blue-600" />
-            <span className="mt-4 font-medium text-slate-900">Choose an RFP or questionnaire</span>
-            <span className="mt-2 text-sm text-slate-500">PDF, DOCX, XLSX, TXT, or Markdown · 10 MB maximum</span>
+
+      <section className="mx-auto max-w-xl px-6 py-14 lg:px-8 lg:py-20">
+        <h1 className="font-display text-3xl leading-tight tracking-tight text-ink sm:text-4xl">
+          Upload a questionnaire
+        </h1>
+        <p className="mt-3 max-w-[48ch] text-[0.9375rem] leading-7 text-muted-foreground">
+          Add the original document to start a response workspace. We extract its
+          text and prepare it for retrieval.
+        </p>
+
+        <form onSubmit={handleSubmit} className="mt-10 rounded-lg border border-border bg-card p-6 sm:p-8">
+          <label
+            htmlFor="rfp-file"
+            className="flex cursor-pointer flex-col items-center rounded-md border border-dashed border-input px-6 py-12 text-center transition hover:border-ink/40 hover:bg-accent/50"
+          >
+            <FileUp className="h-6 w-6 text-muted-foreground" />
+            <span className="mt-4 font-medium text-foreground">Choose an RFP or questionnaire</span>
+            <span className="mt-1.5 text-sm text-muted-foreground">
+              PDF, DOCX, XLSX, TXT, or Markdown. 10 MB maximum.
+            </span>
             <input id="rfp-file" type="file" accept=".pdf,.docx,.xlsx,.txt,.md" onChange={handleFileChange} className="sr-only" />
           </label>
+
           {file && (
-            <div className="mt-4 flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-              <p className="truncate">Selected: <span className="font-medium text-slate-900">{file.name}</span></p>
+            <div className="mt-4 flex items-center justify-between rounded-sm border border-border bg-muted px-3 py-2 text-sm">
+              <p className="truncate text-muted-foreground">
+                <span className="font-medium text-foreground">{file.name}</span>
+              </p>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 onClick={() => setFile(null)}
-                className="h-7 px-2 text-xs text-slate-500 hover:text-red-600"
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
               >
-                <X className="h-3.5 w-3.5 mr-1" /> Remove
+                <X className="h-3.5 w-3.5" /> Remove
               </Button>
             </div>
           )}
-          {error && <p role="alert" className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm leading-6 text-red-700">{error}</p>}
+
+          {error && (
+            <p role="alert" className="mt-4 rounded-sm border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm leading-6 text-destructive">
+              {error}
+            </p>
+          )}
+
           <Button type="submit" className="mt-6 w-full" disabled={isUploading}>
-            {isUploading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} {isUploading ? stageLabel : 'Upload RFP'}
+            {isUploading && <Loader2 className="h-4 w-4 animate-spin" />}
+            {isUploading ? stageLabel : 'Upload RFP'}
           </Button>
         </form>
       </section>

@@ -4,57 +4,113 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    /* Ink & Paper — see docs/design/ink-and-paper.md */
+    --paper: 45 33% 98%; /* #FBFAF7 */
+    --ink: 218 45% 12%; /* #101A2B */
+
+    --background: 45 33% 98%;
+    --foreground: 218 45% 12%;
+
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 218 45% 12%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
+    --popover-foreground: 218 45% 12%;
+
+    --primary: 218 45% 14%;
+    --primary-foreground: 45 33% 98%;
+
+    --secondary: 40 12% 93%;
+    --secondary-foreground: 218 45% 14%;
+
+    --muted: 43 15% 95%;
+    --muted-foreground: 40 6% 41%; /* #6F6B63 */
+
+    --accent: 40 14% 92%;
+    --accent-foreground: 218 45% 14%;
+
+    --destructive: 0 48% 43%; /* #A33A3A */
+    --destructive-foreground: 45 33% 98%;
+
+    --attention: 34 71% 41%; /* #B4741F */
+    --attention-foreground: 45 33% 98%;
+
+    --verified: 152 39% 30%; /* #2F6B4F */
+    --verified-foreground: 45 33% 98%;
+
+    --border: 44 10% 87%; /* #E3E0D8 */
+    --input: 44 8% 84%;
+    --ring: 218 45% 30%;
+
     --radius: 0.5rem;
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 224.3 76.3% 48%;
-  }
-}
+    --background: 218 40% 8%;
+    --foreground: 45 20% 92%;
 
-@layer base {
+    --card: 218 35% 11%;
+    --card-foreground: 45 20% 92%;
+    --popover: 218 35% 11%;
+    --popover-foreground: 45 20% 92%;
+
+    --primary: 45 20% 92%;
+    --primary-foreground: 218 40% 8%;
+
+    --secondary: 218 25% 16%;
+    --secondary-foreground: 45 20% 92%;
+
+    --muted: 218 25% 14%;
+    --muted-foreground: 42 10% 65%;
+
+    --accent: 218 25% 18%;
+    --accent-foreground: 45 20% 92%;
+
+    --destructive: 0 45% 48%;
+    --destructive-foreground: 45 20% 96%;
+
+    --attention: 34 75% 55%;
+    --attention-foreground: 218 40% 8%;
+
+    --verified: 152 40% 52%;
+    --verified-foreground: 218 40% 8%;
+
+    --border: 218 20% 20%;
+    --input: 218 20% 22%;
+    --ring: 45 30% 70%;
+  }
+
   * {
     @apply border-border;
   }
+
   body {
-    @apply bg-background text-foreground;
-    font-family: Arial, Helvetica, sans-serif;
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
+    font-synthesis-weight: none;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  /* Reading text: answers, sources, documents. */
+  .prose-answer {
+    font-size: 0.9375rem;
+    line-height: 1.65;
+    max-width: 72ch;
+  }
+
+  ::selection {
+    background-color: hsl(var(--ink));
+    color: hsl(var(--paper));
+  }
+
+  .dark ::selection {
+    background-color: hsl(var(--foreground));
+    color: hsl(var(--background));
   }
 }

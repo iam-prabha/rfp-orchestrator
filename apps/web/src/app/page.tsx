@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowRight, CheckCircle2, FileSearch, FileUp, MessageSquareText, ShieldCheck, Users } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { createServerClient } from '@/lib/supabase';
 import { Logo } from '@/components/logo';
@@ -8,49 +8,238 @@ import { Logo } from '@/components/logo';
 export const dynamic = 'force-dynamic';
 
 const steps = [
-  { number: '01', title: 'Upload the RFP', description: 'Start with the questionnaire or RFP your team needs to answer.', icon: FileUp },
-  { number: '02', title: 'Find what matters', description: 'Surface relevant, approved company information for every question.', icon: FileSearch },
-  { number: '03', title: 'Draft with citations', description: 'Create answer drafts that show where each claim came from.', icon: MessageSquareText },
-  { number: '04', title: 'Review and export', description: 'Focus on uncertain answers, then export a response ready to send.', icon: CheckCircle2 },
+  {
+    number: '01',
+    title: 'Upload the questionnaire',
+    description:
+      'PDF, Word, or spreadsheet. We extract the questions and keep the original section order.',
+  },
+  {
+    number: '02',
+    title: 'Match it to approved material',
+    description:
+      'Each question is matched against your approved documents, not the open web.',
+  },
+  {
+    number: '03',
+    title: 'Draft with a citation',
+    description:
+      'Every draft points back to the passage it came from, so a reviewer can check it in one click.',
+  },
+  {
+    number: '04',
+    title: 'Review what is uncertain',
+    description:
+      'Confident answers are ready to approve. The rest are flagged and routed to a person.',
+  },
 ];
 
-const benefits = [
-  { title: 'Move faster', description: 'Turn repetitive research and drafting into a focused review process.' },
-  { title: 'Free up engineering', description: 'Keep specialists available for the questions that truly need them.' },
-  { title: 'Stay traceable', description: 'Give reviewers a clear path from every answer back to its source.' },
-  { title: 'Keep people in control', description: 'Flag uncertainty and let your team approve every final response.' },
+const outcomes = [
+  {
+    title: 'Days become an afternoon',
+    description:
+      'Repetitive research and first-draft writing collapse into a single review pass.',
+  },
+  {
+    title: 'Specialists stay on the hard questions',
+    description:
+      'Engineers and security leads are only pulled in where their judgement is needed.',
+  },
+  {
+    title: 'Every claim has a source',
+    description:
+      'Reviewers follow a link from each answer back to the passage it was drawn from.',
+  },
+  {
+    title: 'Nothing ships unapproved',
+    description:
+      'Drafts are drafts. A person signs off on every response before it leaves the workspace.',
+  },
 ];
 
 export default async function HomePage() {
-  const { data: { user } } = await createServerClient().auth.getUser();
+  const {
+    data: { user },
+  } = await createServerClient().auth.getUser();
   if (user) redirect('/dashboard');
 
   return (
-    <main className="min-h-screen overflow-hidden bg-[#f8fafc] text-slate-950">
-      <nav className="relative z-20 mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-8" aria-label="Main navigation">
-        <Logo href="/" size="md" />
-        <div className="flex items-center gap-3"><Link href="/login" className="hidden text-sm font-medium text-slate-600 transition hover:text-slate-950 sm:block">Sign in</Link><Link href="/signup" className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md bg-blue-600 px-3 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2">Join early access</Link></div>
+    <main className="min-h-screen bg-paper text-ink">
+      <nav
+        className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5 lg:px-8"
+        aria-label="Main navigation"
+      >
+        <Logo href="/" size="md" showBadge={false} />
+        <div className="flex items-center gap-5">
+          <Link
+            href="/login"
+            className="hidden text-sm font-medium text-muted-foreground transition hover:text-ink sm:block"
+          >
+            Sign in
+          </Link>
+          <Button asChild size="sm">
+            <Link href="/signup">Join early access</Link>
+          </Button>
+        </div>
       </nav>
 
-      <section className="relative mx-auto max-w-7xl px-6 pb-24 pt-16 lg:px-8 lg:pb-32 lg:pt-24">
-        <div className="pointer-events-none absolute -right-32 -top-20 -z-0 h-96 w-96 rounded-full bg-blue-100/70 blur-3xl" />
-        <div className="relative z-10 max-w-3xl"><p className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white px-4 py-2 text-sm font-medium text-blue-700 shadow-sm">Built for proposal, sales engineering, and security teams</p>
-          <h1 className="max-w-4xl text-5xl font-semibold leading-[1.05] tracking-tight text-slate-950 sm:text-6xl lg:text-7xl">Answer enterprise RFPs with confidence.</h1>
-          <p className="mt-7 max-w-2xl text-lg leading-8 text-slate-600 sm:text-xl">Enterprise questionnaires take days, pull engineers away from their work, and often lead to inconsistent answers. RFP Orchestrator helps your team find approved information, draft cited responses, and review what needs a human eye.</p>
-          <div className="mt-10 flex flex-col gap-4 sm:flex-row"><Button asChild size="lg" className="gap-2"><Link href="/signup">Join the early access list <ArrowRight className="h-5 w-5" /></Link></Button><Button asChild size="lg" variant="outline"><a href="#how-it-works">See how it works</a></Button></div>
+      <section className="mx-auto max-w-6xl px-6 pb-20 pt-12 lg:px-8 lg:pb-28 lg:pt-20">
+        <div className="grid items-start gap-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-20">
+          <div>
+            <h1 className="max-w-[15ch] font-display text-[2.75rem] font-normal leading-[1.03] tracking-[-0.02em] text-ink sm:text-6xl lg:text-[4.25rem]">
+              Answer enterprise RFPs with evidence.
+            </h1>
+            <p className="mt-7 max-w-[52ch] text-[1.0625rem] leading-8 text-muted-foreground">
+              Upload the questionnaire. RFP Orchestrator finds the approved answer
+              for each question, drafts it with a citation back to the source, and
+              puts only the uncertain ones in front of your team.
+            </p>
+            <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Button asChild size="lg">
+                <Link href="/signup">
+                  Join early access <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
+              <Button asChild size="lg" variant="ghost">
+                <a href="#workflow">See the workflow</a>
+              </Button>
+            </div>
+            <p className="mt-8 max-w-[46ch] text-sm leading-6 text-muted-foreground">
+              Built for proposal managers, sales engineers, and security teams who
+              answer the same questions every quarter.
+            </p>
+          </div>
+
+          {/* The memorable element: a page of the actual artifact. */}
+          <figure className="relative">
+            <div className="border border-rule bg-card px-6 py-7 sm:px-8 sm:py-9">
+              <div className="flex items-center justify-between border-b border-rule pb-3">
+                <p className="text-xs font-medium tabular-nums text-muted-foreground">
+                  Question 14 of 62
+                </p>
+                <span className="border border-attention/40 px-2 py-0.5 text-[0.6875rem] font-medium text-attention">
+                  Needs review
+                </span>
+              </div>
+
+              <p className="mt-5 font-display text-xl leading-snug text-ink">
+                Do you encrypt customer data at rest and in transit?
+              </p>
+
+              <p className="prose-answer mt-4 text-foreground">
+                Yes. All customer data is encrypted at rest with AES-256 and in
+                transit with TLS 1.3. Keys are managed in AWS KMS with automatic
+                annual rotation, and access is limited to the platform
+                engineering group.
+              </p>
+
+              <div className="mt-6 border-t border-rule pt-4">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Source
+                </p>
+                <p className="mt-1 text-sm text-foreground">
+                  Security Overview, section 4.2 — Encryption
+                </p>
+              </div>
+            </div>
+            <figcaption className="sr-only">
+              An example questionnaire question with a drafted answer and the
+              source passage it was drawn from.
+            </figcaption>
+          </figure>
         </div>
       </section>
 
-      <section className="border-y border-slate-200 bg-white py-20 lg:py-24" aria-labelledby="benefits-heading"><div className="mx-auto max-w-7xl px-6 lg:px-8"><div className="max-w-2xl"><p className="text-sm font-semibold uppercase tracking-widest text-blue-600">A better response process</p><h2 id="benefits-heading" className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Less chasing. More reliable answers.</h2></div><div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">{benefits.map((benefit) => <div key={benefit.title}><ShieldCheck className="h-6 w-6 text-blue-600" aria-hidden="true" /><h3 className="mt-5 text-lg font-semibold">{benefit.title}</h3><p className="mt-2 leading-7 text-slate-600">{benefit.description}</p></div>)}</div></div></section>
+      <section
+        className="border-y border-rule bg-card"
+        aria-labelledby="outcomes-heading"
+      >
+        <div className="mx-auto max-w-6xl px-6 py-16 lg:px-8 lg:py-20">
+          <h2
+            id="outcomes-heading"
+            className="max-w-[24ch] font-display text-3xl leading-tight tracking-tight text-ink sm:text-4xl"
+          >
+            What actually changes
+          </h2>
+          <dl className="mt-12 grid gap-x-14 gap-y-10 sm:grid-cols-2">
+            {outcomes.map((outcome) => (
+              <div key={outcome.title} className="border-t border-rule pt-5">
+                <dt className="text-[0.9375rem] font-semibold text-ink">
+                  {outcome.title}
+                </dt>
+                <dd className="mt-2 max-w-[46ch] text-[0.9375rem] leading-7 text-muted-foreground">
+                  {outcome.description}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
 
-      <section id="how-it-works" className="mx-auto max-w-7xl px-6 py-20 lg:px-8 lg:py-28" aria-labelledby="workflow-heading"><div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end"><div className="max-w-2xl"><p className="text-sm font-semibold uppercase tracking-widest text-blue-600">How it works</p><h2 id="workflow-heading" className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">From blank questionnaire to reviewed response.</h2></div><p className="max-w-md text-slate-600">One clear workflow for the people who prepare, validate, and approve your customer responses.</p></div><div className="mt-14 grid gap-6 md:grid-cols-2 lg:grid-cols-4">{steps.map((step) => { const Icon = step.icon; return <div key={step.number} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><div className="flex items-center justify-between"><Icon className="h-6 w-6 text-blue-600" aria-hidden="true" /><span className="text-sm font-semibold text-slate-400">{step.number}</span></div><h3 className="mt-12 text-lg font-semibold">{step.title}</h3><p className="mt-2 text-sm leading-6 text-slate-600">{step.description}</p></div>; })}</div></section>
+      <section
+        id="workflow"
+        className="mx-auto max-w-6xl px-6 py-16 lg:px-8 lg:py-24"
+        aria-labelledby="workflow-heading"
+      >
+        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+          <h2
+            id="workflow-heading"
+            className="max-w-[26ch] font-display text-3xl leading-tight tracking-tight text-ink sm:text-4xl"
+          >
+            From blank questionnaire to reviewed response
+          </h2>
+          <p className="max-w-[40ch] text-[0.9375rem] leading-7 text-muted-foreground">
+            One workflow, in order, for the people who prepare, validate, and
+            approve customer responses.
+          </p>
+        </div>
 
-      <section className="bg-slate-950 py-20 text-white lg:py-24"><div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 px-6 lg:flex-row lg:items-center lg:px-8"><div className="max-w-2xl"><Users className="h-7 w-7 text-blue-400" aria-hidden="true" /><h2 className="mt-5 text-3xl font-semibold tracking-tight sm:text-4xl">Give every response the right level of attention.</h2><p className="mt-4 leading-7 text-slate-300">Designed for proposal managers, sales engineers, security teams, and compliance reviewers working together.</p></div><Button asChild size="lg" variant="secondary" className="shrink-0 gap-2"><Link href="/signup">Join early access <ArrowRight className="h-5 w-5" /></Link></Button></div></section>
-      <footer className="border-t border-slate-200/80 bg-white py-10">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 sm:flex-row lg:px-8">
+        <ol className="mt-12 grid gap-x-8 gap-y-10 md:grid-cols-2 lg:grid-cols-4">
+          {steps.map((step) => (
+            <li key={step.number} className="border-t border-ink/15 pt-5">
+              <p className="font-display text-2xl tabular-nums text-muted-foreground">
+                {step.number}
+              </p>
+              <h3 className="mt-4 text-[0.9375rem] font-semibold text-ink">
+                {step.title}
+              </h3>
+              <p className="mt-2 max-w-[34ch] text-sm leading-6 text-muted-foreground">
+                {step.description}
+              </p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="bg-ink text-paper">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-8 px-6 py-16 lg:flex-row lg:items-center lg:px-8 lg:py-20">
+          <div>
+            <h2 className="max-w-[28ch] font-display text-3xl leading-tight tracking-tight sm:text-4xl">
+              Give every response the right level of attention
+            </h2>
+            <p className="mt-4 max-w-[48ch] leading-7 text-paper/70">
+              Proposal managers, sales engineers, security teams, and compliance
+              reviewers working from the same source of truth.
+            </p>
+          </div>
+          <Button
+            asChild
+            size="lg"
+            className="shrink-0 bg-paper text-ink hover:bg-paper/90"
+          >
+            <Link href="/signup">
+              Join early access <ArrowRight className="h-4 w-4" />
+            </Link>
+          </Button>
+        </div>
+      </section>
+
+      <footer className="border-t border-rule bg-paper py-8">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-6 sm:flex-row lg:px-8">
           <Logo href="/" size="sm" showBadge={false} />
-          <p className="text-xs text-slate-500">
-            Thoughtful, cited answers for enterprise questionnaires. © {new Date().getFullYear()} RFP Orchestrator.
+          <p className="text-xs text-muted-foreground">
+            Thoughtful, cited answers for enterprise questionnaires. ©{' '}
+            {new Date().getFullYear()} RFP Orchestrator.
           </p>
         </div>
       </footer>

@@ -24,20 +24,24 @@ export default async function ProfilePage() {
   const username = profile?.username || user.email?.split('@')[0] || 'user';
 
   return (
-    <main className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-4 lg:px-8">
+    <main className="min-h-screen bg-background">
+      <header className="border-b border-border bg-card">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-3 lg:px-8">
           <Logo href="/dashboard" size="sm" />
-          <Link href="/dashboard" className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-950">
+          <Link href="/dashboard" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-ink">
             <ArrowLeft className="h-4 w-4" /> Back to workspace
           </Link>
         </div>
       </header>
-      <section className="mx-auto max-w-4xl px-6 py-16 lg:px-8">
-        <p className="text-sm font-medium text-blue-600">Account</p>
-        <h1 className="mt-3 text-4xl font-semibold tracking-tight">Your profile</h1>
-        <p className="mt-3 text-slate-600">Manage the details your team sees. Your unique username cannot be changed.</p>
-        <div className="mt-10 max-w-2xl">
+
+      <section className="mx-auto max-w-2xl px-6 py-14 lg:px-8 lg:py-20">
+        <h1 className="font-display text-3xl leading-tight tracking-tight text-ink sm:text-4xl">
+          Your profile
+        </h1>
+        <p className="mt-3 text-[0.9375rem] leading-7 text-muted-foreground">
+          Manage the details your team sees. Your unique username cannot be changed.
+        </p>
+        <div className="mt-10">
           <ProfileCard username={username} email={user.email || ''} displayName={profile?.display_name || ''} />
         </div>
       </section>

@@ -21,6 +21,10 @@ module.exports = {
         ring: 'hsl(var(--ring))',
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
+        // Ink & Paper primitives
+        ink: 'hsl(var(--ink))',
+        paper: 'hsl(var(--paper))',
+        rule: 'hsl(var(--border))',
         primary: {
           DEFAULT: 'hsl(var(--primary))',
           foreground: 'hsl(var(--primary-foreground))',
@@ -32,6 +36,14 @@ module.exports = {
         destructive: {
           DEFAULT: 'hsl(var(--destructive))',
           foreground: 'hsl(var(--destructive-foreground))',
+        },
+        attention: {
+          DEFAULT: 'hsl(var(--attention))',
+          foreground: 'hsl(var(--attention-foreground))',
+        },
+        verified: {
+          DEFAULT: 'hsl(var(--verified))',
+          foreground: 'hsl(var(--verified-foreground))',
         },
         muted: {
           DEFAULT: 'hsl(var(--muted))',
@@ -50,10 +62,17 @@ module.exports = {
           foreground: 'hsl(var(--card-foreground))',
         },
       },
+      fontFamily: {
+        sans: ['var(--font-public-sans)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['var(--font-newsreader)', 'Georgia', 'serif'],
+      },
       borderRadius: {
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',
+      },
+      maxWidth: {
+        measure: '72ch',
       },
       keyframes: {
         'accordion-down': {
@@ -72,4 +91,4 @@ module.exports = {
     },
   },
   plugins: [],
-}
+};

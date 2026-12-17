@@ -1,14 +1,11 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
   Sparkles,
-  CheckCircle2,
-  XCircle,
   AlertCircle,
-  Clock,
   ChevronDown,
   ChevronUp,
   Edit3,
@@ -19,13 +16,11 @@ import {
   FileText,
   Loader2,
   Search,
-  Filter,
   BookOpen,
-  Info,
+  Square,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent } from '@/components/ui/card';
 import { createClient } from '@/lib/supabase';
 
 interface QuestionWithAnswer {
@@ -45,6 +40,21 @@ interface QuestionWithAnswer {
   } | null;
 }
 
+type ReviewFilter = 'all' | 'reviewing' | 'unanswered' | 'approved';
+
+function confidenceMeta(score: number) {
+  if (score < 60) return { label: 'Low confidence', tone: 'text-destructive', dot: 'bg-destructive' };
+  if (score < 80) return { label: 'Moderate confidence', tone: 'text-attention', dot: 'bg-attention' };
+  return { label: 'High confidence', tone: 'text-verified', dot: 'bg-verified' };
+}
+
+function answerStatus(a: QuestionWithAnswer['answer']) {
+  if (!a) return { label: 'Unanswered', tone: 'text-muted-foreground', dot: 'border border-input bg-transparent' };
+  if (a.status === 'approved') return { label: 'Approved', tone: 'text-verified', dot: 'bg-verified' };
+  if (a.status === 'rejected') return { label: 'Rejected', tone: 'text-destructive', dot: 'bg-destructive' };
+  return { label: 'Needs review', tone: 'text-attention', dot: 'bg-attention' };
+}
+
 export default function RfpReviewPage({ params }: { params: { id: string } }) {
   const [rfpTitle, setRfpTitle] = useState<string>('RFP Document');
   const [questions, setQuestions] = useState<QuestionWithAnswer[]>([]);
@@ -56,11 +66,11 @@ export default function RfpReviewPage({ params }: { params: { id: string } }) {
   const [editText, setEditText] = useState('');
   const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
-
-  // Filter & Search states
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'unanswered' | 'reviewing' | 'approved' | 'rejected'>('all');
+  const [statusFilter, setStatusFilter] = useState<ReviewFilter>('all');
   const [selectedSection, setSelectedSection] = useState<string>('all');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const batchCancelRef = useRef(false);
 
   const getAuthHeaders = useCallback(async (): Promise<HeadersInit> => {
     try {
@@ -88,16 +98,13 @@ export default function RfpReviewPage({ params }: { params: { id: string } }) {
     try {
       const headers = await getAuthHeaders();
 
-      // Fetch RFP metadata for page title
       const supabase = createClient();
       const { data: rfpData } = await supabase
         .from('rfps')
         .select('title')
         .eq('id', params.id)
         .maybeSingle();
-      if (rfpData?.title) {
-        setRfpTitle(rfpData.title);
-      }
+      if (rfpData?.title) setRfpTitle(rfpData.title);
 
       const res = await fetch(`/api/rfps/${params.id}/questions`, { headers });
       if (!res.ok) {
@@ -116,6 +123,70 @@ export default function RfpReviewPage({ params }: { params: { id: string } }) {
   useEffect(() => {
     loadQuestions();
   }, [loadQuestions]);
+
+  const stats = useMemo(() => {
+    const total = questions.length;
+    const answered = questions.filter((q) => !!q.answer).length;
+    const approved = questions.filter((q) => q.answer?.status === 'approved').length;
+    const rejected = questions.filter((q) => q.answer?.status === 'rejected').length;
+    const reviewing = questions.filter(
+      (q) => q.answer && (q.answer.status === 'reviewing' || q.answer.status === 'generated')
+    ).length;
+    const unanswered = total - answered;
+    return { total, answered, approved, rejected, reviewing, unanswered };
+  }, [questions]);
+
+  const sections = useMemo(() => {
+    const set = new Set<string>();
+    questions.forEach((q) => {
+      if (q.section) set.add(q.section);
+    });
+    return Array.from(set);
+  }, [questions]);
+
+  const filteredQuestions = useMemo(() => {
+    return questions.filter((q) => {
+      if (searchQuery.trim()) {
+        const query = searchQuery.toLowerCase();
+        const matchesQuestion = q.question_text.toLowerCase().includes(query);
+        const matchesAnswer =
+          (q.answer?.finalAnswer || q.answer?.generatedAnswer || '').toLowerCase().includes(query);
+        const matchesSection = q.section.toLowerCase().includes(query);
+        if (!matchesQuestion && !matchesAnswer && !matchesSection) return false;
+      }
+
+      if (selectedSection !== 'all' && q.section !== selectedSection) return false;
+
+      if (statusFilter === 'unanswered') return !q.answer;
+      if (statusFilter === 'approved') return q.answer?.status === 'approved';
+      if (statusFilter === 'reviewing') {
+        return !!q.answer && (q.answer.status === 'reviewing' || q.answer.status === 'generated');
+      }
+
+      return true;
+    });
+  }, [questions, searchQuery, statusFilter, selectedSection]);
+
+  // Keep a valid selection as filters and data change.
+  useEffect(() => {
+    if (questions.length === 0) return;
+    setSelectedId((current) => {
+      if (current && filteredQuestions.some((q) => q.id === current)) return current;
+      const firstNeedingReview = filteredQuestions.find(
+        (q) => q.answer && q.answer.status !== 'approved'
+      );
+      return (firstNeedingReview || filteredQuestions[0])?.id ?? null;
+    });
+  }, [filteredQuestions, questions.length]);
+
+  const selected = useMemo(
+    () => questions.find((q) => q.id === selectedId) ?? null,
+    [questions, selectedId]
+  );
+  const selectedIndex = useMemo(
+    () => filteredQuestions.findIndex((q) => q.id === selectedId),
+    [filteredQuestions, selectedId]
+  );
 
   async function handleGenerate(qid: string) {
     setGeneratingId(qid);
@@ -142,12 +213,14 @@ export default function RfpReviewPage({ params }: { params: { id: string } }) {
     const unanswered = questions.filter((q) => !q.answer);
     if (unanswered.length === 0) return;
 
+    batchCancelRef.current = false;
     setBatchGenerating(true);
     setBatchProgress({ current: 0, total: unanswered.length });
     setError(null);
 
     const headers = await getAuthHeaders();
     for (let i = 0; i < unanswered.length; i++) {
+      if (batchCancelRef.current) break;
       const q = unanswered[i];
       setBatchProgress({ current: i + 1, total: unanswered.length });
       setGeneratingId(q.id);
@@ -164,6 +237,10 @@ export default function RfpReviewPage({ params }: { params: { id: string } }) {
     setGeneratingId(null);
     setBatchGenerating(false);
     await loadQuestions();
+  }
+
+  function stopBatch() {
+    batchCancelRef.current = true;
   }
 
   async function handleReviewAction(
@@ -194,603 +271,597 @@ export default function RfpReviewPage({ params }: { params: { id: string } }) {
   }
 
   function toggleSources(questionId: string) {
-    setExpandedSources((prev) => ({
-      ...prev,
-      [questionId]: !prev[questionId],
-    }));
+    setExpandedSources((prev) => ({ ...prev, [questionId]: !prev[questionId] }));
   }
 
-  // Statistics
-  const stats = useMemo(() => {
-    const total = questions.length;
-    const answered = questions.filter((q) => !!q.answer).length;
-    const approved = questions.filter((q) => q.answer?.status === 'approved').length;
-    const rejected = questions.filter((q) => q.answer?.status === 'rejected').length;
-    const reviewing = questions.filter(
-      (q) => q.answer && (q.answer.status === 'reviewing' || q.answer.status === 'generated')
-    ).length;
-    const unanswered = total - answered;
-    const completionPercent = total > 0 ? Math.round((answered / total) * 100) : 0;
-    const approvedPercent = total > 0 ? Math.round((approved / total) * 100) : 0;
+  function selectRelative(offset: number) {
+    if (filteredQuestions.length === 0) return;
+    const base = selectedIndex === -1 ? 0 : selectedIndex;
+    const next = Math.min(Math.max(base + offset, 0), filteredQuestions.length - 1);
+    setSelectedId(filteredQuestions[next].id);
+    setEditingId(null);
+  }
 
-    return { total, answered, approved, rejected, reviewing, unanswered, completionPercent, approvedPercent };
-  }, [questions]);
+  // Keyboard triage: j/k move, a approve, r reject, e edit, Escape cancel.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        !!target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
 
-  // Unique sections
-  const sections = useMemo(() => {
-    const set = new Set<string>();
-    questions.forEach((q) => {
-      if (q.section) set.add(q.section);
-    });
-    return Array.from(set);
-  }, [questions]);
-
-  // Filtered questions
-  const filteredQuestions = useMemo(() => {
-    return questions.filter((q) => {
-      // Search filter
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const matchesQuestion = q.question_text.toLowerCase().includes(query);
-        const matchesAnswer =
-          (q.answer?.finalAnswer || q.answer?.generatedAnswer || '').toLowerCase().includes(query);
-        const matchesSection = q.section.toLowerCase().includes(query);
-        if (!matchesQuestion && !matchesAnswer && !matchesSection) return false;
+      if (typing) {
+        if (event.key === 'Escape') setEditingId(null);
+        return;
       }
-
-      // Section filter
-      if (selectedSection !== 'all' && q.section !== selectedSection) {
-        return false;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (!selected || !selected.answer) {
+        if (event.key === 'j') selectRelative(1);
+        if (event.key === 'k') selectRelative(-1);
+        return;
       }
-
-      // Status filter
-      if (statusFilter === 'unanswered') return !q.answer;
-      if (statusFilter === 'approved') return q.answer?.status === 'approved';
-      if (statusFilter === 'rejected') return q.answer?.status === 'rejected';
-      if (statusFilter === 'reviewing') {
-        return q.answer && (q.answer.status === 'reviewing' || q.answer.status === 'generated');
+      const answer = selected.answer;
+      if (event.key === 'j') {
+        event.preventDefault();
+        selectRelative(1);
+      } else if (event.key === 'k') {
+        event.preventDefault();
+        selectRelative(-1);
+      } else if (event.key === 'a' && answer.status !== 'approved') {
+        event.preventDefault();
+        handleReviewAction(answer.id, 'approved');
+      } else if (event.key === 'r' && answer.status !== 'rejected') {
+        event.preventDefault();
+        handleReviewAction(answer.id, 'rejected');
+      } else if (event.key === 'e') {
+        event.preventDefault();
+        setEditingId(answer.id);
+        setEditText(answer.finalAnswer || answer.generatedAnswer);
       }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, selectedIndex, filteredQuestions]);
 
-      return true;
-    });
-  }, [questions, searchQuery, statusFilter, selectedSection]);
+  const approvedPercent = stats.total > 0 ? Math.round((stats.approved / stats.total) * 100) : 0;
 
   return (
-    <main className="min-h-screen bg-slate-50/70 pb-20">
-      {/* Top Sticky Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/dashboard"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
-              title="Back to workspace"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-blue-600">
-                  RFP Proposal Review
-                </span>
-                <span className="text-slate-300">•</span>
-                <span className="text-xs text-slate-500 font-medium truncate max-w-xs sm:max-w-md">
-                  {rfpTitle}
-                </span>
-              </div>
-              <h1 className="text-lg font-bold tracking-tight text-slate-900 truncate max-w-md sm:max-w-xl">
-                Questionnaire Answers & Grounding
-              </h1>
-            </div>
+    <main className="flex h-screen flex-col overflow-hidden bg-background">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            href="/dashboard"
+            aria-label="Back to workspace"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground transition hover:bg-accent hover:text-foreground"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-ink">{rfpTitle}</p>
+            <p className="text-[11px] tabular-nums text-muted-foreground">
+              {stats.approved} of {stats.total} approved
+            </p>
           </div>
+        </div>
 
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleExport('xlsx')}
-              className="h-9 gap-1.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
-            >
-              <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
-              <span className="hidden sm:inline">Export</span> XLSX
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handleExport('xlsx')}
+            className="h-8 px-2.5 text-xs"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">XLSX</span>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handleExport('docx')}
+            className="h-8 px-2.5 text-xs"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">DOCX</span>
+          </Button>
+          {batchGenerating ? (
+            <Button size="sm" variant="outline" onClick={stopBatch} className="h-8 gap-1.5 text-xs">
+              <Square className="h-3 w-3 fill-current" />
+              Stop ({batchProgress.current}/{batchProgress.total})
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleExport('docx')}
-              className="h-9 gap-1.5 border-blue-200 text-blue-700 hover:bg-blue-50 hover:text-blue-800"
-            >
-              <FileText className="h-4 w-4 text-blue-600" />
-              <span className="hidden sm:inline">Export</span> DOCX
-            </Button>
-            {stats.unanswered > 0 && (
+          ) : (
+            stats.unanswered > 0 && (
               <Button
                 size="sm"
                 onClick={handleGenerateAllMissing}
-                disabled={batchGenerating}
-                className="h-9 gap-1.5 bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
+                disabled={generatingId !== null}
+                className="h-8 gap-1.5 text-xs"
               >
-                {batchGenerating ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>
-                      Generating ({batchProgress.current}/{batchProgress.total})
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" />
-                    <span className="hidden sm:inline">Draft All</span> ({stats.unanswered})
-                  </>
-                )}
+                <Sparkles className="h-3.5 w-3.5" />
+                Draft {stats.unanswered} missing
               </Button>
-            )}
-          </div>
+            )
+          )}
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl px-6 pt-8">
-        {/* Error Alert */}
-        {error && (
-          <div className="mb-6 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50/80 p-4 text-sm text-red-800 shadow-sm">
-            <AlertCircle className="h-5 w-5 shrink-0 text-red-600 mt-0.5" />
-            <div className="flex-1 font-medium">{error}</div>
-            <button
-              onClick={() => setError(null)}
-              className="text-red-600 hover:text-red-800 text-xs font-semibold"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
+      {/* Single deliberate motion: readiness fills in as answers get approved. */}
+      <div
+        className="h-0.5 w-full shrink-0 bg-muted"
+        role="progressbar"
+        aria-label="Proposal readiness"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={approvedPercent}
+      >
+        <div
+          className="h-full bg-verified transition-[width] duration-500 motion-reduce:transition-none"
+          style={{ width: `${approvedPercent}%` }}
+        />
+      </div>
 
-        {/* Overview Stats Bar */}
-        <section className="mb-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 sm:gap-6">
-            <div className="rounded-xl bg-slate-50/70 p-4 border border-slate-100">
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Questions</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900">{stats.total}</p>
-              <p className="mt-1 text-xs text-slate-500">{sections.length} sections identified</p>
-            </div>
-
-            <div className="rounded-xl bg-blue-50/50 p-4 border border-blue-100/80">
-              <p className="text-xs font-medium text-blue-700 uppercase tracking-wider">AI Drafted</p>
-              <p className="mt-1 text-2xl font-bold text-blue-900">{stats.answered}</p>
-              <p className="mt-1 text-xs text-blue-600">{stats.completionPercent}% completion rate</p>
-            </div>
-
-            <div className="rounded-xl bg-emerald-50/50 p-4 border border-emerald-100/80">
-              <p className="text-xs font-medium text-emerald-700 uppercase tracking-wider">Approved</p>
-              <p className="mt-1 text-2xl font-bold text-emerald-900">{stats.approved}</p>
-              <p className="mt-1 text-xs text-emerald-600">{stats.approvedPercent}% of all questions</p>
-            </div>
-
-            <div className="rounded-xl bg-amber-50/50 p-4 border border-amber-100/80">
-              <p className="text-xs font-medium text-amber-700 uppercase tracking-wider">Pending Review</p>
-              <p className="mt-1 text-2xl font-bold text-amber-900">{stats.reviewing}</p>
-              <p className="mt-1 text-xs text-amber-600">{stats.unanswered} awaiting generation</p>
-            </div>
-          </div>
-
-          {/* Progress Indicator */}
-          {stats.total > 0 && (
-            <div className="mt-6 pt-5 border-t border-slate-100">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-600 mb-2">
-                <span>Overall Proposal Readiness</span>
-                <span>
-                  {stats.approved} approved • {stats.reviewing} in review • {stats.unanswered} missing
-                </span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 flex">
-                <div
-                  className="bg-emerald-500 transition-all duration-500"
-                  style={{ width: `${(stats.approved / stats.total) * 100}%` }}
-                  title={`${stats.approved} approved`}
-                />
-                <div
-                  className="bg-amber-400 transition-all duration-500"
-                  style={{ width: `${(stats.reviewing / stats.total) * 100}%` }}
-                  title={`${stats.reviewing} in review`}
-                />
-                <div
-                  className="bg-red-400 transition-all duration-500"
-                  style={{ width: `${(stats.rejected / stats.total) * 100}%` }}
-                  title={`${stats.rejected} rejected`}
-                />
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Filter and Search Toolbar */}
-        <section className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative flex-1 max-w-md">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search by question, answer, or section..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-900 outline-none ring-blue-500 placeholder:text-slate-400 focus:ring-2"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-slate-600"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {sections.length > 1 && (
-              <select
-                value={selectedSection}
-                onChange={(e) => setSelectedSection(e.target.value)}
-                className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none ring-blue-500 focus:ring-2"
-              >
-                <option value="all">All Sections ({sections.length})</option>
-                {sections.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            )}
-
-            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-medium">
-              <button
-                onClick={() => setStatusFilter('all')}
-                className={`rounded-lg px-3 py-1.5 transition-colors ${
-                  statusFilter === 'all'
-                    ? 'bg-slate-900 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                All ({stats.total})
-              </button>
-              <button
-                onClick={() => setStatusFilter('unanswered')}
-                className={`rounded-lg px-3 py-1.5 transition-colors ${
-                  statusFilter === 'unanswered'
-                    ? 'bg-slate-900 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                Unanswered ({stats.unanswered})
-              </button>
-              <button
-                onClick={() => setStatusFilter('reviewing')}
-                className={`rounded-lg px-3 py-1.5 transition-colors ${
-                  statusFilter === 'reviewing'
-                    ? 'bg-amber-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                Review ({stats.reviewing})
-              </button>
-              <button
-                onClick={() => setStatusFilter('approved')}
-                className={`rounded-lg px-3 py-1.5 transition-colors ${
-                  statusFilter === 'approved'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                Approved ({stats.approved})
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* Content Area */}
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-24 text-center">
-            <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-            <p className="mt-4 text-sm font-medium text-slate-600">Loading questionnaire answers...</p>
-          </div>
-        ) : questions.length === 0 ? (
-          <Card className="rounded-2xl border-dashed border-slate-300 p-12 text-center bg-white shadow-sm">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-              <BookOpen className="h-6 w-6" />
-            </div>
-            <h3 className="mt-4 text-base font-semibold text-slate-900">No Questions Detected</h3>
-            <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">
-              No distinct questions were found for this document. If this is a reference document (like a glossary
-              or cheat sheet), you can explore it in Document Retrieval.
+      {loading ? (
+        <div className="flex flex-1 flex-col items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <p className="mt-3 text-sm text-muted-foreground">Loading questionnaire…</p>
+        </div>
+      ) : questions.length === 0 ? (
+        <div className="flex flex-1 items-center justify-center px-6">
+          <div className="max-w-md text-center">
+            <BookOpen className="mx-auto h-6 w-6 text-muted-foreground" />
+            <h1 className="mt-4 font-display text-2xl text-ink">No questions detected</h1>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              No distinct questions were found in this document. If it is reference material
+              (a glossary or cheat sheet), explore it from Document Retrieval instead.
             </p>
-            <div className="mt-6 flex justify-center gap-3">
-              <Button asChild variant="outline">
-                <Link href="/dashboard">Back to Dashboard</Link>
-              </Button>
-            </div>
-          </Card>
-        ) : filteredQuestions.length === 0 ? (
-          <Card className="rounded-2xl border border-slate-200 p-12 text-center bg-white shadow-sm">
-            <p className="text-sm font-medium text-slate-600">No questions match your current filters.</p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setSearchQuery('');
-                setStatusFilter('all');
-                setSelectedSection('all');
-              }}
-              className="mt-4"
-            >
-              Reset Filters
+            <Button asChild variant="outline" className="mt-6">
+              <Link href="/dashboard">Back to workspace</Link>
             </Button>
-          </Card>
-        ) : (
-          <div className="space-y-4">
-            {filteredQuestions.map((q) => {
-              const a = q.answer;
-              const isGenerating = generatingId === q.id;
-              const hasSources = a?.sources && a.sources.length > 0;
-              const sourcesOpen = expandedSources[q.id];
+          </div>
+        </div>
+      ) : (
+        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[20rem_minmax(0,1fr)]">
+          {/* Left rail: triage list */}
+          <aside className="flex max-h-[42vh] min-h-0 flex-col border-b border-border bg-card lg:max-h-none lg:border-b-0 lg:border-r">
+            <div className="shrink-0 space-y-3 border-b border-border p-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  placeholder="Search questions and answers"
+                  aria-label="Search questions and answers"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  className="h-9 w-full rounded-md border border-input bg-card pl-8 pr-3 text-[13px] text-foreground outline-none transition placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/30"
+                />
+              </div>
 
-              // Confidence badge styling
-              const confidence = a?.confidenceScore ?? 0;
-              let confidenceBadge = {
-                label: 'High Confidence',
-                color: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-              };
-              if (confidence < 60) {
-                confidenceBadge = {
-                  label: 'Low Confidence',
-                  color: 'bg-rose-50 text-rose-700 border-rose-200',
-                };
-              } else if (confidence < 80) {
-                confidenceBadge = {
-                  label: 'Moderate Confidence',
-                  color: 'bg-amber-50 text-amber-700 border-amber-200',
-                };
-              }
+              <div className="flex flex-wrap gap-1" role="tablist" aria-label="Filter by status">
+                {(
+                  [
+                    ['all', 'All', stats.total],
+                    ['reviewing', 'Review', stats.reviewing],
+                    ['unanswered', 'Missing', stats.unanswered],
+                    ['approved', 'Approved', stats.approved],
+                  ] as Array<[ReviewFilter, string, number]>
+                ).map(([value, label, count]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="tab"
+                    aria-selected={statusFilter === value}
+                    onClick={() => setStatusFilter(value)}
+                    className={`rounded-sm px-2 py-1 text-xs font-medium tabular-nums transition-colors ${
+                      statusFilter === value
+                        ? 'bg-ink text-paper'
+                        : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                    }`}
+                  >
+                    {label} {count}
+                  </button>
+                ))}
+              </div>
 
-              return (
-                <article
-                  key={q.id}
-                  className="group rounded-2xl border border-slate-200/90 bg-white shadow-sm transition-all hover:border-slate-300 hover:shadow-md overflow-hidden"
+              {sections.length > 1 && (
+                <select
+                  aria-label="Filter by section"
+                  value={selectedSection}
+                  onChange={(event) => setSelectedSection(event.target.value)}
+                  className="h-8 w-full rounded-md border border-input bg-card px-2 text-xs text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
                 >
-                  {/* Card Header / Question Block */}
-                  <div className="border-b border-slate-100 bg-white p-6">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-xs font-bold text-blue-700">
-                          Q{q.question_order}
-                        </span>
-                        <Badge variant="secondary" className="text-[11px] font-medium bg-slate-100 text-slate-700">
-                          {q.section || 'General'}
-                        </Badge>
-                        <Badge variant="outline" className="text-[11px] font-normal text-slate-500 border-slate-200">
-                          {q.question_type}
-                        </Badge>
-                      </div>
+                  <option value="all">All sections ({sections.length})</option>
+                  {sections.map((section) => (
+                    <option key={section} value={section}>
+                      {section}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
 
-                      {/* Status Badges */}
-                      <div className="flex items-center gap-2">
-                        {a ? (
-                          <>
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${confidenceBadge.color}`}
-                            >
-                              {confidence}% • {confidenceBadge.label}
-                            </span>
-
-                            {a.status === 'approved' ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100/80 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Approved
-                              </span>
-                            ) : a.status === 'rejected' ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-100/80 px-2.5 py-0.5 text-xs font-semibold text-rose-800">
-                                <XCircle className="h-3.5 w-3.5 text-rose-600" /> Rejected
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100/80 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                                <AlertCircle className="h-3.5 w-3.5 text-amber-600" /> Needs Review
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                            <Clock className="h-3.5 w-3.5 text-slate-400" /> Unanswered
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <h2 className="mt-3 text-base font-semibold leading-snug text-slate-900">
-                      {q.question_text}
-                    </h2>
-                  </div>
-
-                  {/* Card Body / Answer Block */}
-                  <div className="p-6 bg-slate-50/40">
-                    {!a ? (
-                      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-xl border border-dashed border-slate-300/80 bg-white p-5">
-                        <div className="flex items-center gap-3 text-slate-500">
-                          <Clock className="h-5 w-5 text-slate-400 shrink-0" />
-                          <p className="text-sm">No response has been drafted for this question yet.</p>
-                        </div>
-                        <Button
-                          size="sm"
-                          onClick={() => handleGenerate(q.id)}
-                          disabled={isGenerating || batchGenerating}
-                          className="bg-blue-600 hover:bg-blue-700 text-white shrink-0 shadow-sm"
+            <nav className="min-h-0 flex-1 overflow-y-auto" aria-label="Questions">
+              {filteredQuestions.length === 0 ? (
+                <div className="p-6 text-center">
+                  <p className="text-sm text-muted-foreground">Nothing matches these filters.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setStatusFilter('all');
+                      setSelectedSection('all');
+                    }}
+                    className="mt-2 text-xs font-medium text-ink underline underline-offset-4"
+                  >
+                    Reset filters
+                  </button>
+                </div>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {filteredQuestions.map((q) => {
+                    const a = q.answer;
+                    const isSelected = q.id === selectedId;
+                    const status = answerStatus(a);
+                    const confidence = Math.round(a?.confidenceScore ?? 0);
+                    return (
+                      <li key={q.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedId(q.id);
+                            setEditingId(null);
+                          }}
+                          aria-current={isSelected ? 'true' : undefined}
+                          className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors ${
+                            isSelected
+                              ? 'bg-accent shadow-[inset_2px_0_0_0_hsl(var(--ink))]'
+                              : 'hover:bg-accent/50'
+                          }`}
                         >
-                          {isGenerating ? (
-                            <>
-                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                              Generating…
-                            </>
-                          ) : (
-                            <>
-                              <Sparkles className="mr-2 h-4 w-4" />
-                              Generate AI Answer
-                            </>
-                          )}
-                        </Button>
-                      </div>
-                    ) : editingId === a.id ? (
-                      <div className="space-y-3 rounded-xl border border-blue-200 bg-white p-4 shadow-sm">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-                            Edit Proposal Answer
-                          </label>
-                          <span className="text-xs text-slate-400">{editText.length} characters</span>
-                        </div>
-                        <textarea
-                          className="w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900 leading-relaxed outline-none ring-blue-500 focus:border-blue-500 focus:ring-2 font-normal"
-                          rows={5}
-                          value={editText}
-                          onChange={(e) => setEditText(e.target.value)}
-                          placeholder="Type or revise the answer..."
-                        />
-                        <div className="flex items-center justify-end gap-2 pt-1">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setEditingId(null)}
-                            className="h-8"
-                          >
-                            Cancel
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleReviewAction(a.id, 'reviewing', editText)}
-                            className="h-8"
-                          >
-                            Save Draft
-                          </Button>
-                          <Button
-                            size="sm"
-                            onClick={() => handleReviewAction(a.id, 'approved', editText)}
-                            className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white"
-                          >
-                            <Check className="mr-1 h-3.5 w-3.5" />
-                            Save & Approve
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-4">
-                        {/* Displayed Answer */}
-                        <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs">
-                          <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-                            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                              <Sparkles className="h-3.5 w-3.5 text-blue-500" />
-                              Proposed Response
+                          <span className="w-5 shrink-0 pt-0.5 text-right text-[11px] tabular-nums text-muted-foreground">
+                            {q.question_order}
+                          </span>
+                          <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${status.dot}`} aria-hidden="true" />
+                          <span className="min-w-0 flex-1">
+                            <span className="line-clamp-2 text-[13px] leading-5 text-foreground">
+                              {q.question_text}
                             </span>
-                            {a.finalAnswer && (
-                              <Badge variant="outline" className="text-[10px] text-blue-700 bg-blue-50 border-blue-200">
-                                Human Revised
-                              </Badge>
-                            )}
-                          </div>
-                          <p className="whitespace-pre-line text-sm leading-relaxed text-slate-800">
-                            {a.finalAnswer || a.generatedAnswer}
-                          </p>
-                        </div>
+                            <span className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                              <span className="truncate">{q.section || 'General'}</span>
+                              {a && <span className="shrink-0 tabular-nums">{confidence}%</span>}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </nav>
+          </aside>
 
-                        {/* Grounding Sources Collapsible */}
-                        {hasSources && (
-                          <div className="rounded-xl border border-slate-200/80 bg-white overflow-hidden text-xs">
-                            <button
-                              type="button"
-                              onClick={() => toggleSources(q.id)}
-                              className="flex w-full items-center justify-between px-4 py-2.5 font-medium text-slate-700 hover:bg-slate-50 transition-colors"
-                            >
-                              <span className="flex items-center gap-2">
-                                <BookOpen className="h-3.5 w-3.5 text-slate-500" />
-                                Grounded in {a.sources!.length} reference section
-                                {a.sources!.length > 1 ? 's' : ''}
-                              </span>
-                              {sourcesOpen ? (
-                                <ChevronUp className="h-4 w-4 text-slate-400" />
-                              ) : (
-                                <ChevronDown className="h-4 w-4 text-slate-400" />
-                              )}
-                            </button>
+          {/* Right pane: the selected question */}
+          <section className="min-h-0 overflow-y-auto" aria-label="Selected question">
+            {selected ? (
+              <QuestionPane
+                question={selected}
+                isGenerating={generatingId === selected.id}
+                batchGenerating={batchGenerating}
+                editing={!!selected.answer && editingId === selected.answer.id}
+                editText={editText}
+                onEditTextChange={setEditText}
+                onStartEdit={() => {
+                  if (!selected.answer) return;
+                  setEditingId(selected.answer.id);
+                  setEditText(selected.answer.finalAnswer || selected.answer.generatedAnswer);
+                }}
+                onCancelEdit={() => setEditingId(null)}
+                onGenerate={() => handleGenerate(selected.id)}
+                onReview={handleReviewAction}
+                sourcesOpen={!!expandedSources[selected.id]}
+                onToggleSources={() => toggleSources(selected.id)}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center p-10 text-sm text-muted-foreground">
+                Select a question to review.
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
-                            {sourcesOpen && (
-                              <div className="border-t border-slate-100 divide-y divide-slate-100 bg-slate-50/50 p-3 space-y-2">
-                                {a.sources!.map((s, idx) => (
-                                  <div key={idx} className="rounded-lg bg-white p-2.5 border border-slate-200/60">
-                                    <div className="font-semibold text-slate-800 flex items-center gap-1.5 mb-1">
-                                      <FileText className="h-3 w-3 text-blue-500" />
-                                      {s.documentTitle}
-                                    </div>
-                                    <p className="text-slate-600 line-clamp-3 leading-relaxed">{s.chunkText}</p>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        )}
+      {error && (
+        <div
+          role="alert"
+          className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-md border border-destructive/25 bg-card px-4 py-2.5 text-sm text-destructive shadow-lg"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span className="max-w-md">{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="ml-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+    </main>
+  );
+}
 
-                        {/* Action Buttons Row */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                          <div className="flex items-center gap-2">
-                            {a.status !== 'approved' && (
-                              <Button
-                                size="sm"
-                                onClick={() => handleReviewAction(a.id, 'approved')}
-                                className="h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs"
-                              >
-                                <Check className="h-3.5 w-3.5" /> Approve
-                              </Button>
-                            )}
+function QuestionPane({
+  question,
+  isGenerating,
+  batchGenerating,
+  editing,
+  editText,
+  onEditTextChange,
+  onStartEdit,
+  onCancelEdit,
+  onGenerate,
+  onReview,
+  sourcesOpen,
+  onToggleSources,
+}: {
+  question: QuestionWithAnswer;
+  isGenerating: boolean;
+  batchGenerating: boolean;
+  editing: boolean;
+  editText: string;
+  onEditTextChange: (value: string) => void;
+  onStartEdit: () => void;
+  onCancelEdit: () => void;
+  onGenerate: () => void;
+  onReview: (answerId: string, status: 'approved' | 'rejected' | 'reviewing', finalAnswer?: string) => void;
+  sourcesOpen: boolean;
+  onToggleSources: () => void;
+}) {
+  const a = question.answer;
+  const status = answerStatus(a);
+  const confidence = Math.round(a?.confidenceScore ?? 0);
+  const conf = confidenceMeta(confidence);
+  const hasSources = !!a?.sources && a.sources.length > 0;
+  const busy = isGenerating || batchGenerating;
 
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                setEditingId(a.id);
-                                setEditText(a.finalAnswer || a.generatedAnswer);
-                              }}
-                              className="h-8 gap-1.5 hover:bg-slate-100"
-                            >
-                              <Edit3 className="h-3.5 w-3.5 text-slate-500" /> Edit
-                            </Button>
+  return (
+    <div className="flex min-h-full flex-col">
+      <div className="flex-1 px-6 py-8 sm:px-10 sm:py-10">
+        <div className="max-w-measure">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="text-xs font-medium tabular-nums text-muted-foreground">
+              Question {question.question_order}
+            </span>
+            {question.section && (
+              <Badge variant="secondary">{question.section}</Badge>
+            )}
+            {question.question_type && (
+              <Badge variant="outline">{question.question_type}</Badge>
+            )}
+            <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${status.tone}`}>
+              <span className={`h-2 w-2 rounded-full ${status.dot}`} aria-hidden="true" />
+              {status.label}
+            </span>
+            {a && (
+              <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${conf.tone}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${conf.dot}`} aria-hidden="true" />
+                {conf.label} <span className="tabular-nums">{confidence}%</span>
+              </span>
+            )}
+          </div>
 
-                            {a.status !== 'rejected' && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleReviewAction(a.id, 'rejected')}
-                                className="h-8 gap-1.5 text-rose-600 border-rose-200 hover:bg-rose-50"
-                              >
-                                <X className="h-3.5 w-3.5" /> Reject
-                              </Button>
-                            )}
-                          </div>
+          <h1 className="mt-4 font-display text-2xl leading-snug tracking-tight text-ink sm:text-[1.875rem]">
+            {question.question_text}
+          </h1>
 
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => handleGenerate(q.id)}
-                            disabled={isGenerating || batchGenerating}
-                            className="h-8 gap-1.5 text-xs text-slate-500 hover:text-slate-900"
+          <div className="mt-8">
+            {!a ? (
+              <div className="rounded-lg border border-dashed border-input bg-card px-6 py-10 text-center">
+                <p className="text-sm text-muted-foreground">
+                  No response has been drafted for this question yet.
+                </p>
+                <Button
+                  onClick={onGenerate}
+                  disabled={busy}
+                  className="mt-4"
+                >
+                  {isGenerating ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" /> Generating…
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4" /> Generate AI answer
+                    </>
+                  )}
+                </Button>
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Grounded in your approved documents.
+                </p>
+              </div>
+            ) : editing ? (
+              <div className="rounded-lg border border-ring/40 bg-card p-5">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="edit-answer"
+                    className="text-[13px] font-medium text-foreground"
+                  >
+                    Edit proposed response
+                  </label>
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {editText.length} characters
+                  </span>
+                </div>
+                <textarea
+                  id="edit-answer"
+                  autoFocus
+                  className="mt-3 w-full resize-y rounded-md border border-input bg-card p-3 text-[0.9375rem] leading-7 text-foreground outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
+                  rows={7}
+                  value={editText}
+                  onChange={(event) => onEditTextChange(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && a) {
+                      event.preventDefault();
+                      onReview(a.id, 'approved', editText);
+                    }
+                  }}
+                  placeholder="Type or revise the answer…"
+                />
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-[11px] text-muted-foreground">
+                    <kbd className="rounded-sm border border-border px-1.5 py-0.5 font-sans">Esc</kbd> cancel{' '}
+                    <kbd className="ml-2 rounded-sm border border-border px-1.5 py-0.5 font-sans">⌘↵</kbd> save and approve
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" variant="outline" onClick={onCancelEdit}>
+                      Cancel
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onReview(a.id, 'reviewing', editText)}
+                    >
+                      Save draft
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => onReview(a.id, 'approved', editText)}
+                      className="bg-verified text-verified-foreground hover:bg-verified/90"
+                    >
+                      <Check className="h-3.5 w-3.5" /> Save and approve
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
+                <article className="rounded-lg border border-border bg-card p-6 sm:p-7">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      Proposed response
+                    </p>
+                    {a.finalAnswer && <Badge variant="outline">Edited by a reviewer</Badge>}
+                  </div>
+                  <p className="prose-answer mt-4 whitespace-pre-line text-foreground">
+                    {a.finalAnswer || a.generatedAnswer}
+                  </p>
+                </article>
+
+                {hasSources && (
+                  <div className="mt-4">
+                    <button
+                      type="button"
+                      onClick={onToggleSources}
+                      aria-expanded={sourcesOpen}
+                      className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-accent"
+                    >
+                      <BookOpen className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                      Grounded in {a.sources!.length}{' '}
+                      {a.sources!.length === 1 ? 'source' : 'sources'}
+                      {sourcesOpen ? (
+                        <ChevronUp className="h-3.5 w-3.5 text-muted-foreground" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                      )}
+                    </button>
+
+                    {sourcesOpen && (
+                      <ol className="mt-3 space-y-3">
+                        {a.sources!.map((source, index) => (
+                          <li
+                            key={index}
+                            className="rounded-md border border-border bg-card p-4"
                           >
-                            {isGenerating ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <RefreshCw className="h-3.5 w-3.5" />
-                            )}
-                            {isGenerating ? 'Regenerating…' : 'Regenerate Draft'}
-                          </Button>
-                        </div>
-                      </div>
+                            <p className="flex items-center gap-2 text-xs font-medium text-foreground">
+                              <span className="tabular-nums text-muted-foreground">
+                                {index + 1}
+                              </span>
+                              {source.documentTitle}
+                            </p>
+                            <p className="mt-2 text-[13px] leading-6 text-muted-foreground">
+                              {source.chunkText}
+                            </p>
+                          </li>
+                        ))}
+                      </ol>
                     )}
                   </div>
-                </article>
-              );
-            })}
+                )}
+              </>
+            )}
           </div>
-        )}
+        </div>
       </div>
-    </main>
+
+      {/* Sticky action bar */}
+      {a && !editing && (
+        <div className="sticky bottom-0 border-t border-border bg-card/95 backdrop-blur">
+          <div className="mx-auto flex max-w-measure flex-wrap items-center justify-between gap-3 px-6 py-3 sm:px-10">
+            <div className="flex flex-wrap items-center gap-2">
+              {a.status !== 'approved' && (
+                <Button
+                  size="sm"
+                  onClick={() => onReview(a.id, 'approved')}
+                  className="bg-verified text-verified-foreground hover:bg-verified/90"
+                >
+                  <Check className="h-3.5 w-3.5" /> Approve
+                </Button>
+              )}
+              <Button size="sm" variant="outline" onClick={onStartEdit}>
+                <Edit3 className="h-3.5 w-3.5" /> Edit
+              </Button>
+              {a.status !== 'rejected' && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onReview(a.id, 'rejected')}
+                  className="border-destructive/25 text-destructive hover:bg-destructive/5 hover:text-destructive"
+                >
+                  <X className="h-3.5 w-3.5" /> Reject
+                </Button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3">
+              <p className="hidden items-center gap-1.5 text-[11px] text-muted-foreground xl:flex">
+                <Shortcut>j</Shortcut>
+                <Shortcut>k</Shortcut> move
+                <Shortcut>a</Shortcut> approve
+                <Shortcut>e</Shortcut> edit
+              </p>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={onGenerate}
+                disabled={busy}
+                className="h-8 text-xs text-muted-foreground hover:text-foreground"
+              >
+                {isGenerating ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+                {isGenerating ? 'Regenerating…' : 'Regenerate'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <span className="sr-only" role="status">
+        {a ? status.label : 'Unanswered'}
+      </span>
+    </div>
+  );
+}
+
+function Shortcut({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="rounded-sm border border-border bg-background px-1.5 py-0.5 font-sans text-[10px] text-muted-foreground">
+      {children}
+    </kbd>
   );
 }

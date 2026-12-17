@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { ArrowRight, FileText, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { createServerClient } from '@/lib/supabase';
 import { NavbarProfile } from '@/components/navbar-profile';
@@ -7,7 +8,6 @@ import { RetryProcessingButton } from '@/components/retry-processing-button';
 import { DeleteRfpButton } from '@/components/delete-rfp-button';
 import { RetrievalSearch } from '@/components/retrieval-search';
 import { Logo } from '@/components/logo';
-
 
 export const dynamic = 'force-dynamic';
 
@@ -48,24 +48,127 @@ export default async function DashboardPage() {
   const username = profile?.username || user.email?.split('@')[0] || 'user';
   const readyDocuments = (rfps || []).filter((rfp) => rfp.status === 'ready').map((rfp) => ({ id: rfp.id, title: rfp.title }));
 
-  return <main className="min-h-screen bg-slate-50">
-    <header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 lg:px-8"><Logo href="/dashboard" size="sm" /><NavbarProfile username={username} displayName={profile?.display_name} email={user.email || ''} /></div></header>
-    <section className="mx-auto max-w-7xl px-6 py-16 lg:px-8">
-      <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end"><div><p className="text-sm font-medium text-blue-600">Your workspace</p><h1 className="mt-3 text-4xl font-semibold tracking-tight">Welcome, @{username}.</h1><p className="mt-3 text-slate-600">Keep your customer responses moving from upload to review.</p></div><Button asChild><Link href="/dashboard/rfp/new">New RFP</Link></Button></div>
-      <RetrievalSearch documents={readyDocuments} />
-      <section className="mt-12" aria-labelledby="rfps-heading"><h2 id="rfps-heading" className="text-xl font-semibold">Your RFPs</h2>{rfps && rfps.length > 0 ? <div className="mt-5 divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white">{rfps.map((rfp) => <div key={rfp.id} className="flex flex-col gap-3 px-6 py-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-medium text-slate-900">{rfp.title}</p><p className="mt-1 text-sm text-slate-500">{formatFileSize(rfp.fileSize)} · {formatDate(rfp.createdAt)}</p>{rfp.status === 'ready' && <div className="mt-2 flex items-center gap-2"><p className="text-sm text-emerald-700">Ready for retrieval{typeof rfp.chunkCount === 'number' ? ` · ${rfp.chunkCount} chunks` : ''}.</p><Link href={`/dashboard/rfp/${rfp.id}/review`} className="text-xs font-semibold text-blue-600 hover:underline">Review & Draft →</Link></div>}{rfp.status === 'failed' && <><p className="mt-1 text-sm text-red-600">{rfp.extractionError || rfp.chunkingError || rfp.embeddingError || 'Processing failed.'}</p><div className="mt-3"><RetryProcessingButton rfpId={rfp.id} /></div></>}</div><div className="flex items-center gap-2"><span className={`w-fit rounded-full px-3 py-1 text-xs font-medium ${statusBadgeClass(rfp.status)}`}>{statusLabel(rfp.status)}</span><DeleteRfpButton rfpId={rfp.id} title={rfp.title} /></div></div>)}</div> : <div className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><h3 className="text-xl font-semibold">No RFPs yet</h3><p className="mx-auto mt-3 max-w-lg text-slate-600">Upload your first questionnaire to create a response workspace.</p><Button asChild className="mt-6"><Link href="/dashboard/rfp/new">Upload an RFP</Link></Button></div>}</section>
-    </section>
-  </main>;
+  return (
+    <main className="min-h-screen bg-background">
+      <header className="border-b border-border bg-card">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3 lg:px-8">
+          <Logo href="/dashboard" size="sm" />
+          <NavbarProfile username={username} displayName={profile?.display_name} email={user.email || ''} />
+        </div>
+      </header>
+
+      <section className="mx-auto max-w-6xl px-6 py-12 lg:px-8 lg:py-16">
+        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+          <div>
+            <h1 className="font-display text-3xl leading-tight tracking-tight text-ink sm:text-4xl">
+              Welcome back, @{username}
+            </h1>
+            <p className="mt-2 max-w-[48ch] text-[0.9375rem] leading-7 text-muted-foreground">
+              Pick up a questionnaire, or start a new response workspace.
+            </p>
+          </div>
+          <Button asChild className="shrink-0">
+            <Link href="/dashboard/rfp/new">
+              <Upload className="h-4 w-4" /> New RFP
+            </Link>
+          </Button>
+        </div>
+
+        <RetrievalSearch documents={readyDocuments} />
+
+        <section className="mt-14" aria-labelledby="rfps-heading">
+          <div className="flex items-baseline justify-between border-b border-border pb-3">
+            <h2 id="rfps-heading" className="text-[0.9375rem] font-semibold text-ink">
+              Your RFPs
+            </h2>
+            {rfps && rfps.length > 0 && (
+              <p className="text-xs tabular-nums text-muted-foreground">
+                {rfps.length} {rfps.length === 1 ? 'document' : 'documents'}
+              </p>
+            )}
+          </div>
+
+          {rfps && rfps.length > 0 ? (
+            <ul className="divide-y divide-border">
+              {rfps.map((rfp) => (
+                <li key={rfp.id} className="py-5">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <p className="truncate font-medium text-foreground">{rfp.title}</p>
+                        <StatusPill status={rfp.status} />
+                      </div>
+                      <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+                        {formatFileSize(rfp.fileSize)} · {formatDate(rfp.createdAt)}
+                        {typeof rfp.chunkCount === 'number' && rfp.status === 'ready'
+                          ? ` · ${rfp.chunkCount} sections indexed`
+                          : ''}
+                      </p>
+
+                      {rfp.status === 'ready' && (
+                        <Link
+                          href={`/dashboard/rfp/${rfp.id}/review`}
+                          className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-ink underline-offset-4 hover:underline"
+                        >
+                          Review and draft <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      )}
+
+                      {rfp.status === 'failed' && (
+                        <div className="mt-2">
+                          <p className="text-sm text-destructive">
+                            {rfp.extractionError || rfp.chunkingError || rfp.embeddingError || 'Processing failed.'}
+                          </p>
+                          <div className="mt-2">
+                            <RetryProcessingButton rfpId={rfp.id} />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1">
+                      <DeleteRfpButton rfpId={rfp.id} title={rfp.title} />
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="mt-8 border border-dashed border-border bg-card px-8 py-14 text-center">
+              <FileText className="mx-auto h-6 w-6 text-muted-foreground" aria-hidden="true" />
+              <h3 className="mt-4 font-display text-xl text-ink">No RFPs yet</h3>
+              <p className="mx-auto mt-2 max-w-[42ch] text-sm leading-6 text-muted-foreground">
+                Upload your first questionnaire to create a response workspace.
+              </p>
+              <Button asChild className="mt-6">
+                <Link href="/dashboard/rfp/new">Upload an RFP</Link>
+              </Button>
+            </div>
+          )}
+        </section>
+      </section>
+    </main>
+  );
+}
+
+function StatusPill({ status }: { status: string }) {
+  const tone =
+    status === 'failed'
+      ? 'text-destructive'
+      : status === 'ready'
+        ? 'text-verified'
+        : 'text-attention';
+
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${tone}`}>
+      <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+      {statusLabel(status)}
+    </span>
+  );
 }
 
 function statusLabel(status: string) {
   return ({ uploaded: 'Uploaded', processing: 'Processing', processed: 'Processing', ready: 'Ready for retrieval', failed: 'Failed' } as Record<string, string>)[status] || status;
-}
-
-function statusBadgeClass(status: string) {
-  if (status === 'failed') return 'bg-red-50 text-red-700';
-  if (status === 'ready') return 'bg-emerald-50 text-emerald-700';
-  return 'bg-blue-50 text-blue-700';
 }
 
 function formatFileSize(bytes: number) {
