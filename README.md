@@ -49,8 +49,8 @@ AI-powered multi-agent system that automates responding to enterprise Request fo
 # Clone and install dependencies
 npm install
 
-# Configure environment
-cp .env.example apps/web/.env.local
+# Create local environment file
+touch apps/web/.env.local
 ```
 
 Fill in the essential variables in `apps/web/.env.local`:
@@ -64,6 +64,8 @@ NVIDIA_EMBEDDING_MODEL=nvidia/nemotron-3-embed-1b
 NVIDIA_LLM_MODEL=meta/llama-3.2-11b-vision-instruct
 ```
 
+Environment files are gitignored — never commit real secrets. Keep `NVIDIA_EMBEDDING_MODEL=nvidia/nemotron-3-embed-1b`: it produces 2048-dimension embeddings for the current schema, and the previous `nvidia/nv-embedqa-e5-v5` model is retired (`410 Gone`).
+
 ### 3. Run
 
 ```bash
@@ -75,6 +77,9 @@ npm test
 
 # Run end-to-end browser tests (tests/e2e, Playwright)
 npm run test:e2e
+
+# Run live signed-in checks (read-only; live specs skip without these)
+TEST_EMAIL=you@example.com TEST_PASSWORD=your-password npm run test:e2e
 
 # Run Playwright in interactive visual UI mode
 npm run test:e2e:ui
