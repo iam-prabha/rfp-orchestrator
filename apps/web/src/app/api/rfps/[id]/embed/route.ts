@@ -48,7 +48,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       supabaseServiceKey: serviceKey,
       nvidiaNimApiKey: requiredEnv('NVIDIA_NIM_API_KEY'),
       nvidiaNimEndpoint: requiredEnv('NVIDIA_NIM_ENDPOINT'),
-      embeddingModel: process.env.NVIDIA_EMBEDDING_MODEL || 'nvidia/nemotron-3-embed-1b',
+      embeddingModel: requiredEnv('NVIDIA_EMBEDDING_MODEL'),
     });
     const embeddingCount = await agent.embedStoredDocumentChunks(rfp.id);
     const embeddedAt = new Date().toISOString();

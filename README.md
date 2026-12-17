@@ -8,7 +8,7 @@ AI-powered multi-agent system that automates responding to enterprise Request fo
 
 1. **Upload & Ingest**: Accepts PDF, DOCX, XLSX, and TXT files.
 2. **Extract & Chunk**: Extracts text, segments document chunks, and discovers RFP questions (hybrid regex + LLM).
-3. **Embed & Index**: Generates 2048-dim embeddings (`nvidia/nemotron-3-embed-1b`) stored in Supabase `pgvector`.
+3. **Embed & Index**: Generates 2048-dim embeddings using `NVIDIA_EMBEDDING_MODEL` (e.g. `nvidia/nemotron-3.5-embed-1b`) stored in Supabase `pgvector`.
 4. **Retrieve**: Performs cosine-similarity semantic search across approved knowledge chunks.
 5. **Draft Answers**: Generates grounded responses with source citations using NVIDIA NIM LLMs.
 6. **Human Review**: Interactive triage with explainable confidence scores (0–100), inline edits, and approval states.
@@ -60,11 +60,11 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 NVIDIA_NIM_API_KEY=your-nvidia-nim-api-key
 NVIDIA_NIM_ENDPOINT=https://integrate.api.nvidia.com/v1
-NVIDIA_EMBEDDING_MODEL=nvidia/nemotron-3-embed-1b
+NVIDIA_EMBEDDING_MODEL=nvidia/nemotron-3.5-embed-1b
 NVIDIA_LLM_MODEL=meta/llama-3.2-11b-vision-instruct
 ```
 
-Environment files are gitignored — never commit real secrets. Keep `NVIDIA_EMBEDDING_MODEL=nvidia/nemotron-3-embed-1b`: it produces 2048-dimension embeddings for the current schema, and the previous `nvidia/nv-embedqa-e5-v5` model is retired (`410 Gone`).
+Environment files are gitignored — never commit real secrets. Model IDs are read from `NVIDIA_EMBEDDING_MODEL` and `NVIDIA_LLM_MODEL` instead of being hardcoded in app code. Use `NVIDIA_EMBEDDING_MODEL=nvidia/nemotron-3.5-embed-1b`: it produces 2048-dimension embeddings for the current schema, while both `nvidia/nv-embedqa-e5-v5` and `nvidia/nemotron-3-embed-1b` are retired (`410 Gone`).
 
 ### 3. Run
 

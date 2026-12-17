@@ -6,6 +6,7 @@ function agent(chunkSize = 1000, chunkOverlap = 200) {
     supabaseServiceKey: 'test-key',
     nvidiaNimApiKey: '',
     nvidiaNimEndpoint: '',
+    embeddingModel: 'test-embedding-model',
     chunkSize,
     chunkOverlap,
   });
@@ -49,7 +50,21 @@ describe('RetrievalAgent.chunkDocument', () => {
       supabaseServiceKey: 'test-key',
       nvidiaNimApiKey: 'test-key',
       nvidiaNimEndpoint: 'https://example.test/v1',
+      embeddingModel: 'test-embedding-model',
     }).generateEmbeddings(['text'])).rejects.toThrow('expected 2048');
+    fetchMock.mockRestore();
+  });
+
+  it('requires a configured embedding model', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch');
+    await expect(new RetrievalAgent({
+      supabaseUrl: 'http://localhost:54321',
+      supabaseServiceKey: 'test-key',
+      nvidiaNimApiKey: 'test-key',
+      nvidiaNimEndpoint: 'https://example.test/v1',
+      embeddingModel: '',
+    }).generateEmbeddings(['text'])).rejects.toThrow('Embedding model is not configured.');
+    expect(fetchMock).not.toHaveBeenCalled();
     fetchMock.mockRestore();
   });
 });

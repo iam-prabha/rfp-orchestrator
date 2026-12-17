@@ -56,7 +56,7 @@ export async function POST(
       supabaseServiceKey: serviceKey,
       nvidiaNimApiKey: process.env.NVIDIA_NIM_API_KEY || '',
       nvidiaNimEndpoint: process.env.NVIDIA_NIM_ENDPOINT || '',
-      embeddingModel: process.env.NVIDIA_EMBEDDING_MODEL || 'nvidia/nemotron-3-embed-1b',
+      embeddingModel: requiredEnv('NVIDIA_EMBEDDING_MODEL'),
     });
 
     const retrievalResult = await retrievalAgent.retrieveContext(
@@ -71,7 +71,7 @@ export async function POST(
       supabaseServiceKey: serviceKey,
       nvidiaNimApiKey: process.env.NVIDIA_NIM_API_KEY || '',
       nvidiaNimEndpoint: process.env.NVIDIA_NIM_ENDPOINT || '',
-      nvidiaNimModel: process.env.NVIDIA_LLM_MODEL || 'meta/llama-3.2-11b-vision-instruct',
+      nvidiaNimModel: requiredEnv('NVIDIA_LLM_MODEL'),
       maxTokens: 1024,
       temperature: 0.2,
     });

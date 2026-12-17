@@ -75,7 +75,7 @@ export class RetrievalAgent {
     supabaseServiceKey: string;
     nvidiaNimApiKey: string;
     nvidiaNimEndpoint: string;
-    embeddingModel?: string;
+    embeddingModel: string;
     maxChunksPerQuery?: number;
     similarityThreshold?: number;
     chunkSize?: number;
@@ -86,7 +86,7 @@ export class RetrievalAgent {
       supabaseServiceKey: config.supabaseServiceKey,
       nvidiaNimApiKey: config.nvidiaNimApiKey,
       nvidiaNimEndpoint: config.nvidiaNimEndpoint,
-      embeddingModel: config.embeddingModel || 'nvidia/nemotron-3-embed-1b',
+      embeddingModel: config.embeddingModel,
       maxChunksPerQuery: config.maxChunksPerQuery || 10,
       similarityThreshold: config.similarityThreshold ?? 0.2,
       chunkSize: config.chunkSize || 1000,
@@ -103,6 +103,7 @@ export class RetrievalAgent {
     if (texts.length === 0) return [];
     if (!this.config.nvidiaNimApiKey) throw new Error('NVIDIA_NIM_API_KEY is not configured.');
     if (!this.config.nvidiaNimEndpoint) throw new Error('NVIDIA_NIM_ENDPOINT is not configured.');
+    if (!this.config.embeddingModel) throw new Error('Embedding model is not configured.');
 
     const embeddings: number[][] = [];
     for (let offset = 0; offset < texts.length; offset += EMBEDDING_BATCH_SIZE) {

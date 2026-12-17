@@ -90,7 +90,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       supabaseServiceKey: requiredEnv('SUPABASE_SERVICE_ROLE_KEY'),
       nvidiaNimApiKey: process.env.NVIDIA_NIM_API_KEY || '',
       nvidiaNimEndpoint: process.env.NVIDIA_NIM_ENDPOINT || '',
-      embeddingModel: process.env.NVIDIA_EMBEDDING_MODEL || 'nvidia/nemotron-3-embed-1b',
+      embeddingModel: requiredEnv('NVIDIA_EMBEDDING_MODEL'),
     });
     processingStage = 'chunking';
     const chunks = retrievalAgent.chunkDocument(extracted.text, {
@@ -108,9 +108,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     // Extract questions using QuestionExtractionAgent
     const nimApiKey = process.env.NVIDIA_NIM_API_KEY;
     const nimEndpoint = process.env.NVIDIA_NIM_ENDPOINT || 'https://integrate.api.nvidia.com/v1';
-    const nimModel = process.env.NVIDIA_LLM_MODEL || 'meta/llama-3.2-11b-vision-instruct';
+    const nimModel = process.env.NVIDIA_LLM_MODEL;
 
-    const llmProvider = nimApiKey
+    const llmProvider = nimApiKey && nimModel
       ? new NvidiaNimCompletionProvider(nimApiKey, nimEndpoint, nimModel)
       : undefined;
 

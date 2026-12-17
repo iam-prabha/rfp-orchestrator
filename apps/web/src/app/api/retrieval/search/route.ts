@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
       supabaseServiceKey: serviceKey,
       nvidiaNimApiKey: requiredEnv('NVIDIA_NIM_API_KEY'),
       nvidiaNimEndpoint: requiredEnv('NVIDIA_NIM_ENDPOINT'),
-      embeddingModel: process.env.NVIDIA_EMBEDDING_MODEL || 'nvidia/nemotron-3-embed-1b',
+      embeddingModel: requiredEnv('NVIDIA_EMBEDDING_MODEL'),
     });
     const startedAt = Date.now();
     let results = await agent.searchSimilar(query, { userId: user.id, rfpId }, {
