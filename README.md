@@ -61,10 +61,8 @@ SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 NVIDIA_NIM_API_KEY=your-nvidia-nim-api-key
 NVIDIA_NIM_ENDPOINT=https://integrate.api.nvidia.com/v1
 NVIDIA_EMBEDDING_MODEL=nvidia/nemotron-3.5-embed-1b
-NVIDIA_LLM_MODEL=meta/llama-3.2-11b-vision-instruct
+NVIDIA_LLM_MODEL=nvidia/nemotron-3.5-bolt-e4b
 ```
-
-Environment files are gitignored — never commit real secrets. Model IDs are read from `NVIDIA_EMBEDDING_MODEL` and `NVIDIA_LLM_MODEL` instead of being hardcoded in app code. Use `NVIDIA_EMBEDDING_MODEL=nvidia/nemotron-3.5-embed-1b`: it produces 2048-dimension embeddings for the current schema, while both `nvidia/nv-embedqa-e5-v5` and `nvidia/nemotron-3-embed-1b` are retired (`410 Gone`).
 
 ### 3. Run
 
