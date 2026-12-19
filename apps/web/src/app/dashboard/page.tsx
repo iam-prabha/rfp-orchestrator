@@ -6,7 +6,7 @@ import { createServerClient } from '@/lib/supabase';
 import { NavbarProfile } from '@/components/navbar-profile';
 import { RetryProcessingButton } from '@/components/retry-processing-button';
 import { DeleteRfpButton } from '@/components/delete-rfp-button';
-import { RetrievalSearch } from '@/components/retrieval-search';
+import { RfpFileSearch } from '@/components/rfp-file-search';
 import { Logo } from '@/components/logo';
 
 export const dynamic = 'force-dynamic';
@@ -46,7 +46,12 @@ export default async function DashboardPage() {
     : { data: null };
   const rfps = (rfpQuery.data || fallbackRfps) as DashboardRfp[] | null;
   const username = profile?.username || user.email?.split('@')[0] || 'user';
-  const readyDocuments = (rfps || []).filter((rfp) => rfp.status === 'ready').map((rfp) => ({ id: rfp.id, title: rfp.title }));
+  const searchableFiles = (rfps || []).map((rfp) => ({
+    id: rfp.id,
+    title: rfp.title,
+    fileName: rfp.fileName,
+    status: rfp.status,
+  }));
 
   return (
     <main className="min-h-screen bg-background">
@@ -74,7 +79,7 @@ export default async function DashboardPage() {
           </Button>
         </div>
 
-        <RetrievalSearch documents={readyDocuments} />
+        <RfpFileSearch files={searchableFiles} />
 
         <section className="mt-14" aria-labelledby="rfps-heading">
           <div className="flex items-baseline justify-between border-b border-border pb-3">
