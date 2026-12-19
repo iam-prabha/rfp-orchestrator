@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
-import { cookies } from 'next/headers';
 import { RetrievalAgent } from '@repo/retrieval';
+import { checkRateLimit } from '@/lib/rate-limit';
+import { getAuthenticatedUser } from '@/lib/server-auth';
 
 export const runtime = 'nodejs';
 
@@ -13,10 +12,18 @@ function requiredEnv(name: string) {
 }
 
 export async function POST(request: NextRequest) {
-  const authorization = request.headers.get('authorization');
-  const accessToken = authorization?.startsWith('Bearer ') ? authorization.slice(7) : '';
-
   try {
+    const { user, adminClient } = await getAuthenticatedUser(request);
+    if (!user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+
+    const limitCheck = checkRateLimit(`search:${user.id}`, 30, 60_000);
+    if (!limitCheck.allowed) {
+      return NextResponse.json(
+        { error: 'Too many search requests. Please wait a moment and try again.' },
+        { status: 429, headers: { 'Retry-After': String(Math.ceil(limitCheck.retryAfterMs / 1000)) } }
+      );
+    }
+
     const body = await request.json() as {
       query?: unknown;
       rfpId?: unknown;
@@ -25,6 +32,9 @@ export async function POST(request: NextRequest) {
     };
     const query = typeof body.query === 'string' ? body.query.trim() : '';
     if (!query) return NextResponse.json({ error: 'A search query is required.' }, { status: 400 });
+    if (query.length > 4000) {
+      return NextResponse.json({ error: 'Search query is too long (maximum 4000 characters).' }, { status: 400 });
+    }
 
     const limit = typeof body.limit === 'number' ? Math.min(Math.max(Math.floor(body.limit), 1), 50) : 10;
     const requestedThreshold = typeof body.similarityThreshold === 'number'
@@ -34,22 +44,6 @@ export async function POST(request: NextRequest) {
     const rfpId = typeof body.rfpId === 'string' && body.rfpId ? body.rfpId : undefined;
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || requiredEnv('NEXT_PUBLIC_SUPABASE_URL');
     const serviceKey = requiredEnv('SUPABASE_SERVICE_ROLE_KEY');
-    const adminClient = createClient(supabaseUrl, serviceKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
-    let user = null;
-    if (accessToken) {
-      const { data, error: authError } = await adminClient.auth.getUser(accessToken);
-      if (authError) console.error('Retrieval bearer auth validation failed:', authError.message);
-      user = data.user;
-    }
-    if (!user) {
-      const cookieClient = createRouteHandlerClient({ cookies });
-      const { data, error: cookieAuthError } = await cookieClient.auth.getUser();
-      if (cookieAuthError) console.error('Retrieval cookie auth validation failed:', cookieAuthError.message);
-      user = data.user;
-    }
-    if (!user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
 
     if (rfpId) {
       const { data: rfp, error: rfpError } = await adminClient

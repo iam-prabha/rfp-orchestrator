@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { extractDocument, ensureBufferPolyfill } from '@repo/ingestion';
 import { RetrievalAgent } from '@repo/retrieval';
+import { checkRateLimit } from '@/lib/rate-limit';
+import { isOwnedStoragePath } from '@/lib/storage-path';
 
 ensureBufferPolyfill();
 
@@ -41,6 +43,14 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
     if (authError || !user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
 
+    const limit = checkRateLimit(`process:${user.id}`, 6, 60_000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many processing requests. Please wait a moment and try again.' },
+        { status: 429, headers: { 'Retry-After': String(Math.ceil(limit.retryAfterMs / 1000)) } }
+      );
+    }
+
     const { data: rfp, error: rfpError } = await adminClient
       .from('rfps')
       .select('id, fileName, fileSize, fileType, storagePath, userId')
@@ -50,6 +60,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
     if (rfpError) throw new Error(rfpError.message);
     if (!rfp) return NextResponse.json({ error: 'RFP not found.' }, { status: 404 });
+    if (!isOwnedStoragePath(rfp.storagePath, user.id)) {
+      throw new Error('Invalid document storage path.');
+    }
 
     ownedRfpId = rfp.id;
     const { error: processingError } = await adminClient.from('rfps').update({
@@ -68,8 +81,13 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     const { data: file, error: downloadError } = await adminClient.storage.from('rfp-files').download(rfp.storagePath);
     if (downloadError || !file) throw new Error(downloadError?.message || 'The original file could not be downloaded.');
 
+    const fileBuffer = Buffer.from(await file.arrayBuffer());
+    if (fileBuffer.byteLength > MAX_FILE_SIZE) {
+      throw new Error('The file is larger than the 10 MB limit.');
+    }
+
     const extracted = await extractDocument(
-      Buffer.from(await file.arrayBuffer()),
+      fileBuffer,
       rfp.fileName,
       mimeTypeForFileType(rfp.fileType, rfp.fileName),
     );

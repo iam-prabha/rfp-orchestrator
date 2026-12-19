@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { RetrievalAgent } from '@repo/retrieval';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -24,6 +25,14 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     });
     const { data: { user }, error: authError } = await adminClient.auth.getUser(accessToken);
     if (authError || !user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+
+    const limit = checkRateLimit(`embed:${user.id}`, 6, 60_000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many embedding requests. Please wait a moment and try again.' },
+        { status: 429, headers: { 'Retry-After': String(Math.ceil(limit.retryAfterMs / 1000)) } }
+      );
+    }
 
     const { data: rfp, error: rfpError } = await adminClient
       .from('rfps')

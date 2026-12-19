@@ -36,15 +36,38 @@ export async function getAuthenticatedUser(request: NextRequest): Promise<Authen
   }
 
   // 2. Cookie Session Auth Fallback
+  let usedCookieAuth = false;
   if (!user) {
     try {
       const cookieClient = createRouteHandlerClient({ cookies });
       const { data: cookieData, error: cookieError } = await cookieClient.auth.getUser();
       if (!cookieError && cookieData.user) {
         user = cookieData.user;
+        usedCookieAuth = true;
       }
     } catch {
       // Cookie parsing fallback failed or unavailable
+    }
+  }
+
+  // Reject cross-site state-changing requests authenticated only by cookies.
+  if (user && usedCookieAuth && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+    const fetchSite = request.headers.get('sec-fetch-site');
+    const origin = request.headers.get('origin');
+    const forwardedHost = request.headers.get('x-forwarded-host');
+    const host = (forwardedHost || request.headers.get('host') || '').split(',')[0].trim();
+
+    let originHost = '';
+    if (origin) {
+      try {
+        originHost = new URL(origin).host;
+      } catch {
+        originHost = '';
+      }
+    }
+
+    if (fetchSite === 'cross-site' || (originHost && host && originHost !== host) || (origin && !originHost)) {
+      user = null;
     }
   }
 

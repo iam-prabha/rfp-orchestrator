@@ -3,6 +3,7 @@ import { RetrievalAgent } from '@repo/retrieval';
 import { DraftingAgent } from '@repo/drafting';
 import { calculateExplainableConfidence, routeForReview } from '@repo/orchestrator';
 import { getAuthenticatedUser } from '@/lib/server-auth';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -23,6 +24,15 @@ export async function POST(
     if (!user) {
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
+
+    const limit = checkRateLimit(`draft:${user.id}`, 12, 60_000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many draft requests. Please wait a moment and try again.' },
+        { status: 429, headers: { 'Retry-After': String(Math.ceil(limit.retryAfterMs / 1000)) } }
+      );
+    }
+
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || requiredEnv('NEXT_PUBLIC_SUPABASE_URL');
     const serviceKey = requiredEnv('SUPABASE_SERVICE_ROLE_KEY');
 
@@ -132,7 +142,8 @@ export async function POST(
         confidenceScore: confidenceBreakdown.total,
         status: reviewDecision.status,
       })
-      .eq('id', answer.id);
+      .eq('id', answer.id)
+      .eq('rfpId', params.id);
 
     if (updateError) throw new Error(updateError.message);
 
@@ -149,7 +160,7 @@ export async function POST(
   } catch (error) {
     console.error('Drafting question answer failed:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Draft generation failed.' },
+      { error: 'Draft generation failed. Please try again.' },
       { status: 500 }
     );
   }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ExportService, ExportItem } from '@repo/orchestrator';
 import { getAuthenticatedUser } from '@/lib/server-auth';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -13,6 +14,14 @@ export async function GET(
 
     if (!user) {
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+    }
+
+    const limit = checkRateLimit(`export:${user.id}`, 30, 60_000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many export requests. Please wait a moment and try again.' },
+        { status: 429, headers: { 'Retry-After': String(Math.ceil(limit.retryAfterMs / 1000)) } }
+      );
     }
 
     const url = new URL(request.url);
@@ -83,9 +92,6 @@ export async function GET(
     }
   } catch (error) {
     console.error('Export error:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Export failed.' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Export failed.' }, { status: 500 });
   }
 }

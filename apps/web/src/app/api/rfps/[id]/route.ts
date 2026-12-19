@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/server-auth';
+import { checkRateLimit } from '@/lib/rate-limit';
+import { isOwnedStoragePath } from '@/lib/storage-path';
 
 export const runtime = 'nodejs';
 
@@ -14,6 +16,14 @@ export async function DELETE(
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
 
+    const limit = checkRateLimit(`delete-rfp:${user.id}`, 30, 60_000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many delete requests. Please wait a moment and try again.' },
+        { status: 429, headers: { 'Retry-After': String(Math.ceil(limit.retryAfterMs / 1000)) } }
+      );
+    }
+
     // Find the RFP and verify ownership
     const { data: rfp, error: rfpError } = await adminClient
       .from('rfps')
@@ -25,6 +35,9 @@ export async function DELETE(
     if (rfpError) throw new Error(rfpError.message);
     if (!rfp) {
       return NextResponse.json({ error: 'RFP not found.' }, { status: 404 });
+    }
+    if (!isOwnedStoragePath(rfp.storagePath, user.id)) {
+      return NextResponse.json({ error: 'Invalid document storage path.' }, { status: 400 });
     }
 
     // 1. Delete physical file from Supabase Storage
@@ -52,9 +65,6 @@ export async function DELETE(
     return NextResponse.json({ success: true, id: rfp.id });
   } catch (error) {
     console.error('Failed to delete RFP:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to delete RFP.' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to delete RFP.' }, { status: 500 });
   }
 }

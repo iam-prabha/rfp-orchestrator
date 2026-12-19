@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/server-auth';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -14,10 +15,21 @@ export async function POST(
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
 
+    const limit = checkRateLimit(`questions:${user.id}`, 60, 60_000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many requests. Please wait a moment and try again.' },
+        { status: 429, headers: { 'Retry-After': String(Math.ceil(limit.retryAfterMs / 1000)) } }
+      );
+    }
+
     const body = await request.json() as { questionText?: unknown };
     const questionText = typeof body.questionText === 'string' ? body.questionText.trim() : '';
     if (!questionText) {
       return NextResponse.json({ error: 'A question is required.' }, { status: 400 });
+    }
+    if (questionText.length > 4000) {
+      return NextResponse.json({ error: 'Question is too long (maximum 4000 characters).' }, { status: 400 });
     }
 
     const { data: rfp, error: rfpError } = await adminClient
@@ -58,10 +70,8 @@ export async function POST(
 
     return NextResponse.json({ question: { ...question, answer: null } }, { status: 201 });
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to add question.' },
-      { status: 500 }
-    );
+    console.error('Failed to add question:', error);
+    return NextResponse.json({ error: 'Failed to add question.' }, { status: 500 });
   }
 }
 
@@ -74,6 +84,14 @@ export async function GET(
 
     if (!user) {
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+    }
+
+    const limit = checkRateLimit(`questions-read:${user.id}`, 120, 60_000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many requests. Please wait a moment and try again.' },
+        { status: 429, headers: { 'Retry-After': String(Math.ceil(limit.retryAfterMs / 1000)) } }
+      );
     }
 
     const { data: rfp, error: rfpError } = await adminClient
@@ -111,9 +129,7 @@ export async function GET(
 
     return NextResponse.json({ questions: combined });
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to list questions.' },
-      { status: 500 }
-    );
+    console.error('Failed to list questions:', error);
+    return NextResponse.json({ error: 'Failed to list questions.' }, { status: 500 });
   }
 }

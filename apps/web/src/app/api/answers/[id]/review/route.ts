@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/server-auth';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -14,6 +15,14 @@ export async function POST(
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
 
+    const limit = checkRateLimit(`review:${user.id}`, 120, 60_000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many review requests. Please wait a moment and try again.' },
+        { status: 429, headers: { 'Retry-After': String(Math.ceil(limit.retryAfterMs / 1000)) } }
+      );
+    }
+
     const body = await request.json() as {
       status?: 'approved' | 'rejected' | 'reviewing';
       finalAnswer?: string;
@@ -22,6 +31,12 @@ export async function POST(
 
     if (!body.status || !['approved', 'rejected', 'reviewing'].includes(body.status)) {
       return NextResponse.json({ error: 'Valid status is required.' }, { status: 400 });
+    }
+    if (typeof body.finalAnswer === 'string' && body.finalAnswer.length > 50_000) {
+      return NextResponse.json({ error: 'Final answer is too long.' }, { status: 400 });
+    }
+    if (typeof body.reviewNotes === 'string' && body.reviewNotes.length > 10_000) {
+      return NextResponse.json({ error: 'Review notes are too long.' }, { status: 400 });
     }
 
     const { data: answer, error: answerError } = await adminClient
@@ -69,9 +84,7 @@ export async function POST(
 
     return NextResponse.json({ answer: updated });
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Review action failed.' },
-      { status: 500 }
-    );
+    console.error('Review action failed:', error);
+    return NextResponse.json({ error: 'Review action failed.' }, { status: 500 });
   }
 }
