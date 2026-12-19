@@ -254,24 +254,38 @@ export default function RfpReviewPage({ params }: { params: { id: string } }) {
     setError(null);
 
     const headers = await getAuthHeaders();
+    let failureCount = 0;
+    let firstFailure = '';
     for (let i = 0; i < unanswered.length; i++) {
       if (batchCancelRef.current) break;
       const q = unanswered[i];
       setBatchProgress({ current: i + 1, total: unanswered.length });
       setGeneratingId(q.id);
       try {
-        await fetch(`/api/rfps/${params.id}/questions/${q.id}/draft`, {
+        const res = await fetch(`/api/rfps/${params.id}/questions/${q.id}/draft`, {
           method: 'POST',
           headers,
         });
+        if (!res.ok) {
+          const payload = (await res.json().catch(() => ({}))) as { error?: string };
+          failureCount += 1;
+          if (!firstFailure) firstFailure = payload.error || 'Draft generation failed.';
+        }
       } catch (err) {
         console.error(`Failed to generate draft for question ${q.id}:`, err);
+        failureCount += 1;
+        if (!firstFailure) firstFailure = err instanceof Error ? err.message : 'Draft generation failed.';
       }
     }
 
     setGeneratingId(null);
     setBatchGenerating(false);
     await loadQuestions();
+    if (failureCount > 0) {
+      setError(
+        `${failureCount} ${failureCount === 1 ? 'question' : 'questions'} failed to draft${firstFailure ? `: ${firstFailure}` : '.'}`
+      );
+    }
   }
 
   function stopBatch() {

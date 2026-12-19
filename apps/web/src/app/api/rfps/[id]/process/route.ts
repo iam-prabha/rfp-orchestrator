@@ -73,6 +73,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       rfp.fileName,
       mimeTypeForFileType(rfp.fileType, rfp.fileName),
     );
+    if (!extracted.text.trim()) {
+      throw new Error(extracted.warnings.join(' ') || 'No readable text was found in this document.');
+    }
     const { error: updateError } = await adminClient.from('rfps').update({
       status: 'processed',
       extractedText: extracted.text,
@@ -97,6 +100,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       sourceFileName: rfp.fileName,
       fileType: rfp.fileType,
     });
+    if (chunks.length === 0) {
+      throw new Error('No readable text chunks were produced from this document.');
+    }
     await retrievalAgent.storeDocumentChunksWithoutEmbeddings(rfp.id, chunks);
     processingStage = 'embedding';
     const embeddingCount = await retrievalAgent.embedStoredDocumentChunks(rfp.id);

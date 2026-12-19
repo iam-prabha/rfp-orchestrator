@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { RetrievalAgent } from '@repo/retrieval';
-import { DraftingAgent, PromptRegistry } from '@repo/drafting';
+import { DraftingAgent } from '@repo/drafting';
 import { calculateExplainableConfidence, routeForReview } from '@repo/orchestrator';
 import { getAuthenticatedUser } from '@/lib/server-auth';
 
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
 function requiredEnv(name: string) {
   const value = process.env[name];
@@ -28,13 +29,19 @@ export async function POST(
     // Verify RFP belongs to user
     const { data: rfp, error: rfpError } = await adminClient
       .from('rfps')
-      .select('id, userId')
+      .select('id, userId, status, chunkCount')
       .eq('id', params.id)
       .eq('userId', user.id)
       .maybeSingle();
 
     if (rfpError) throw new Error(rfpError.message);
     if (!rfp) return NextResponse.json({ error: 'RFP not found.' }, { status: 404 });
+    if (rfp.status !== 'ready' || rfp.chunkCount === 0) {
+      return NextResponse.json(
+        { error: 'This document has no indexed text chunks. Reprocess a text-based document before drafting.' },
+        { status: 422 }
+      );
+    }
 
     // Load question from DB
     const { data: question, error: questionError } = await adminClient
@@ -47,9 +54,6 @@ export async function POST(
     if (questionError) throw new Error(questionError.message);
     if (!question) return NextResponse.json({ error: 'Question not found.' }, { status: 404 });
 
-    const promptRegistry = new PromptRegistry();
-    const versionedPrompt = promptRegistry.get(question.question_type);
-
     // 1. Retrieve matching chunks
     const retrievalAgent = new RetrievalAgent({
       supabaseUrl,
@@ -59,11 +63,27 @@ export async function POST(
       embeddingModel: requiredEnv('NVIDIA_EMBEDDING_MODEL'),
     });
 
-    const retrievalResult = await retrievalAgent.retrieveContext(
+    let retrievalResult = await retrievalAgent.retrieveContext(
       question.question_text,
       { userId: user.id, rfpId: params.id },
       { limit: 5, similarityThreshold: 0.2 }
     );
+
+    // The uploaded document is usually not answering the question directly,
+    // so fall back to the closest chunks when the initial threshold finds none.
+    if (retrievalResult.results.length === 0) {
+      retrievalResult = await retrievalAgent.retrieveContext(
+        question.question_text,
+        { userId: user.id, rfpId: params.id },
+        { limit: 5, similarityThreshold: 0 }
+      );
+    }
+    if (retrievalResult.results.length === 0) {
+      return NextResponse.json(
+        { error: 'No indexed text sections were found for this question.' },
+        { status: 422 }
+      );
+    }
 
     // 2. Draft the answer
     const draftingAgent = new DraftingAgent({
@@ -72,6 +92,7 @@ export async function POST(
       nvidiaNimApiKey: process.env.NVIDIA_NIM_API_KEY || '',
       nvidiaNimEndpoint: process.env.NVIDIA_NIM_ENDPOINT || '',
       nvidiaNimModel: requiredEnv('NVIDIA_LLM_MODEL'),
+      fallbackModel: process.env.NVIDIA_LLM_FALLBACK_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b',
       maxTokens: 1024,
       temperature: 0.2,
     });
@@ -105,18 +126,15 @@ export async function POST(
     );
 
     // 4. Update the answer status & confidence in DB
-    await adminClient
+    const { error: updateError } = await adminClient
       .from('answers')
       .update({
         confidenceScore: confidenceBreakdown.total,
         status: reviewDecision.status,
-        metadata: {
-          confidenceBreakdown,
-          promptId: versionedPrompt?.id,
-          promptVersion: versionedPrompt?.version,
-        },
       })
       .eq('id', answer.id);
+
+    if (updateError) throw new Error(updateError.message);
 
     return NextResponse.json({
       answer: {

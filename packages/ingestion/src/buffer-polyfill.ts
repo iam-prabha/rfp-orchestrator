@@ -1,6 +1,6 @@
 /**
  * Polyfills legacy `new Buffer(...)` calls and suppresses [DEP0005] deprecation warnings
- * triggered by older document-parsing libraries (such as pdf-parse, xlsx, jszip) in Node.js 22+.
+ * triggered by older document-parsing libraries (such as xlsx, jszip) in Node.js 22+.
  */
 export function ensureBufferPolyfill(): void {
   if (typeof global !== 'undefined' && typeof global.Buffer === 'function') {

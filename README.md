@@ -61,7 +61,8 @@ SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 NVIDIA_NIM_API_KEY=your-nvidia-nim-api-key
 NVIDIA_NIM_ENDPOINT=https://integrate.api.nvidia.com/v1
 NVIDIA_EMBEDDING_MODEL=nvidia/nemotron-3.5-embed-1b
-NVIDIA_LLM_MODEL=nvidia/nemotron-3.5-bolt-e4b
+NVIDIA_LLM_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+NVIDIA_LLM_FALLBACK_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
 ```
 
 ### 3. Run

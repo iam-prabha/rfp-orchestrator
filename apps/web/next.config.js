@@ -62,7 +62,7 @@ const nextConfig = {
   },
   experimental: {
     instrumentationHook: true,
-    serverComponentsExternalPackages: ['pdf-parse', 'xlsx', 'mammoth', 'exceljs', 'docx'],
+    serverComponentsExternalPackages: ['unpdf', 'xlsx', 'mammoth', 'exceljs', 'docx'],
     serverActions: {
       bodySizeLimit: '10mb',
     },

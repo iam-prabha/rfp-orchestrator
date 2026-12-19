@@ -101,7 +101,7 @@ export default async function DashboardPage() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-3">
                         <p className="truncate font-medium text-foreground">{rfp.title}</p>
-                        <StatusPill status={rfp.status} />
+                        <StatusPill status={rfp.status} chunkCount={rfp.chunkCount} />
                       </div>
                       <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-muted-foreground">
                         <span>{formatFileSize(rfp.fileSize)}</span>
@@ -115,13 +115,24 @@ export default async function DashboardPage() {
                         )}
                       </p>
 
-                      {rfp.status === 'ready' && (
+                      {rfp.status === 'ready' && rfp.chunkCount !== 0 && (
                         <Link
                           href={`/dashboard/rfp/${rfp.id}/review`}
                           className="mt-2 inline-flex text-sm font-medium text-ink underline-offset-4 hover:underline"
                         >
                           Review and draft
                         </Link>
+                      )}
+
+                      {rfp.status === 'ready' && rfp.chunkCount === 0 && (
+                        <div className="mt-2">
+                          <p className="text-sm text-attention">
+                            {rfp.extractionError || 'No readable text was extracted from this document.'}
+                          </p>
+                          <div className="mt-2">
+                            <RetryProcessingButton rfpId={rfp.id} />
+                          </div>
+                        </div>
                       )}
 
                       {rfp.status === 'failed' && (
@@ -161,9 +172,10 @@ export default async function DashboardPage() {
   );
 }
 
-function StatusPill({ status }: { status: string }) {
+function StatusPill({ status, chunkCount }: { status: string; chunkCount?: number | null }) {
+  const noChunks = status === 'ready' && chunkCount === 0;
   const tone =
-    status === 'failed'
+    status === 'failed' || noChunks
       ? 'text-destructive'
       : status === 'ready'
         ? 'text-verified'
@@ -172,7 +184,7 @@ function StatusPill({ status }: { status: string }) {
   return (
     <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${tone}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-      {statusLabel(status)}
+      {noChunks ? 'No readable text' : statusLabel(status)}
     </span>
   );
 }

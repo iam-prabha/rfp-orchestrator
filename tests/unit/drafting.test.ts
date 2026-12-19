@@ -81,4 +81,60 @@ describe('DraftingAgent', () => {
     expect(result.data?.sources[0].documentTitle).toBe('Security Architecture');
     expect(result.data?.confidenceScore).toBeGreaterThan(0.5);
   });
+
+  it('falls back to the fallback model when the configured model fails', async () => {
+    const fallbackAgent = new DraftingAgent({
+      supabaseUrl: 'https://test.supabase.co',
+      supabaseServiceKey: 'service-key',
+      nvidiaNimApiKey: 'nim-key',
+      nvidiaNimEndpoint: 'https://integrate.api.nvidia.com/v1',
+      nvidiaNimModel: 'broken-model',
+      fallbackModel: 'working-model',
+      maxTokens: 1024,
+      temperature: 0.2,
+    });
+
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValueOnce(new Error('model timed out'))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: { content: 'Fallback answer with AES-256 encryption.' },
+                finish_reason: 'stop',
+              },
+            ],
+            usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 },
+            model: 'working-model',
+          }),
+          { status: 200 }
+        )
+      );
+
+    const result = await fallbackAgent.generateAnswer({
+      question: 'What encryption do you use?',
+      questionId: 'q-102',
+      rfpId: 'rfp-999',
+      questionType: 'general',
+      contextChunks: [
+        {
+          id: 'chunk-1',
+          documentId: 'doc-1',
+          chunkId: 'chunk-1',
+          text: 'AES-256 encryption at rest.',
+          similarityScore: 0.8,
+          startOffset: 0,
+          endOffset: 27,
+          metadata: { sourceFileName: 'security.pdf' },
+        },
+      ],
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body)).model).toBe('working-model');
+    expect(result.success).toBe(true);
+    expect(result.data?.sources[0].documentTitle).toBe('security.pdf');
+  });
 });

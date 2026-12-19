@@ -17,6 +17,8 @@ export interface DraftingConfig {
   nvidiaNimApiKey: string;
   nvidiaNimEndpoint: string;
   nvidiaNimModel: string;
+  fallbackModel?: string;
+  timeoutMs?: number;
   maxTokens: number;
   temperature: number;
 }
@@ -93,7 +95,7 @@ export class DraftingAgent {
       // Prepare sources
       const sources = context.contextChunks.map((chunk) => ({
         documentId: chunk.documentId,
-        documentTitle: getMetadataString(chunk.metadata, 'title') || 'Unknown Document',
+        documentTitle: getSourceTitle(chunk.metadata),
         chunkId: chunk.chunkId,
         chunkText: chunk.text.substring(0, 500),
         relevanceScore: chunk.similarityScore,
@@ -181,7 +183,7 @@ export class DraftingAgent {
   private assembleContext(chunks: SearchResult[]): string {
     return chunks
       .map((chunk, index) => {
-        const sourceInfo = `[Source ${index + 1}: ${getMetadataString(chunk.metadata, 'title') || 'Unknown Document'}]`;
+        const sourceInfo = `[Source ${index + 1}: ${getSourceTitle(chunk.metadata)}]`;
         return `${sourceInfo}\n${chunk.text}\n`;
       })
       .join('\n---\n');
@@ -326,45 +328,92 @@ export class DraftingAgent {
       stopSequences: string[];
     }
   ): Promise<LLMResponse> {
-    const base = this.config.nvidiaNimEndpoint.replace(/\/+$/, '');
-    const response = await fetch(`${base}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${this.config.nvidiaNimApiKey}`,
-      },
-      body: JSON.stringify({
-        model: this.config.nvidiaNimModel,
-        messages: [{ role: 'user', content: prompt }],
-        max_tokens: options.maxTokens,
-        temperature: options.temperature,
-        stop: options.stopSequences,
-        stream: false,
-      }),
-    });
+    const models = [this.config.nvidiaNimModel, this.config.fallbackModel].filter(
+      (model, index, all): model is string => !!model && all.indexOf(model) === index
+    );
+    let lastError: unknown;
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`NVIDIA NIM LLM failed: ${response.status} - ${errorText}`);
+    for (const model of models) {
+      try {
+        return await this.callModel(model, prompt, options);
+      } catch (error) {
+        lastError = error;
+        console.warn(`NVIDIA NIM model ${model} failed:`, error instanceof Error ? error.message : error);
+      }
     }
 
-    const data = (await response.json()) as {
-      choices: Array<{
-        message?: { content: string };
-        text?: string;
-        finish_reason: string;
-      }>;
-      usage: LLMResponse['usage'];
-      model: string;
-    };
+    throw lastError instanceof Error ? lastError : new Error('NVIDIA NIM LLM call failed.');
+  }
 
-    const text = data.choices[0]?.message?.content ?? data.choices[0]?.text ?? '';
-    return {
-      text,
-      usage: data.usage,
-      model: data.model,
-      finishReason: data.choices[0]?.finish_reason ?? 'stop',
-    };
+  private async callModel(
+    model: string,
+    prompt: string,
+    options: {
+      temperature: number;
+      maxTokens: number;
+      stopSequences: string[];
+    }
+  ): Promise<LLMResponse> {
+    const base = this.config.nvidiaNimEndpoint.replace(/\/+$/, '');
+    const timeoutMs = this.config.timeoutMs ?? 15000;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const response = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${this.config.nvidiaNimApiKey}`,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: prompt }],
+          max_tokens: options.maxTokens,
+          temperature: options.temperature,
+          stop: options.stopSequences,
+          stream: false,
+          ...(model.toLowerCase().includes('nemotron')
+            ? { chat_template_kwargs: { thinking: false } }
+            : {}),
+        }),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`NVIDIA NIM LLM failed: ${response.status} - ${errorText}`);
+      }
+
+      const data = (await response.json()) as {
+        choices: Array<{
+          message?: { content?: string | null };
+          text?: string;
+          finish_reason: string;
+        }>;
+        usage: LLMResponse['usage'];
+        model: string;
+      };
+
+      const text = (data.choices[0]?.message?.content ?? data.choices[0]?.text ?? '').trim();
+      if (!text) {
+        throw new Error(`NVIDIA NIM model ${model} returned an empty response.`);
+      }
+
+      return {
+        text,
+        usage: data.usage,
+        model: data.model,
+        finishReason: data.choices[0]?.finish_reason ?? 'stop',
+      };
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new Error(`NVIDIA NIM LLM timed out after ${timeoutMs}ms for model ${model}.`);
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**
@@ -454,6 +503,15 @@ export class DraftingAgent {
 function getMetadataString(metadata: Record<string, unknown>, key: string): string | undefined {
   const value = metadata[key];
   return typeof value === 'string' ? value : undefined;
+}
+
+function getSourceTitle(metadata: Record<string, unknown>): string {
+  return (
+    getMetadataString(metadata, 'title') ||
+    getMetadataString(metadata, 'sourceFileName') ||
+    getMetadataString(metadata, 'fileName') ||
+    'Unknown Document'
+  );
 }
 
 class PromptTemplate {

@@ -40,10 +40,10 @@ export function fileTypeForMimeType(mimeType: string): FileType {
 async function extractText(file: Buffer, mimeType: string): Promise<string> {
   switch (mimeType) {
     case 'application/pdf': {
-      const pdfParseModule = await import('pdf-parse');
-      const pdfParse = pdfParseModule.default || pdfParseModule;
-      const data = await pdfParse(file);
-      return data.text;
+      const { extractText, getDocumentProxy } = await import('unpdf');
+      const pdf = await getDocumentProxy(new Uint8Array(file));
+      const { text } = await extractText(pdf, { mergePages: true });
+      return text;
     }
     case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': {
       const mammoth = await import('mammoth');
