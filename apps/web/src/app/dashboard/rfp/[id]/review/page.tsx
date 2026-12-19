@@ -18,6 +18,7 @@ import {
   Search,
   BookOpen,
   Square,
+  Plus,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -71,6 +72,8 @@ export default function RfpReviewPage({ params }: { params: { id: string } }) {
   const [statusFilter, setStatusFilter] = useState<ReviewFilter>('all');
   const [selectedSection, setSelectedSection] = useState<string>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [newQuestion, setNewQuestion] = useState('');
+  const [isAddingQuestion, setIsAddingQuestion] = useState(false);
   const batchCancelRef = useRef(false);
 
   const getAuthHeaders = useCallback(async (): Promise<HeadersInit> => {
@@ -188,6 +191,37 @@ export default function RfpReviewPage({ params }: { params: { id: string } }) {
     () => filteredQuestions.findIndex((q) => q.id === selectedId),
     [filteredQuestions, selectedId]
   );
+
+  async function handleAddQuestion(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const questionText = newQuestion.trim();
+    if (!questionText) {
+      setError('Enter a question to add.');
+      return;
+    }
+    setIsAddingQuestion(true);
+    setError(null);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/rfps/${params.id}/questions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({ questionText }),
+      });
+      if (!res.ok) {
+        const payload = (await res.json()) as { error?: string };
+        throw new Error(payload.error || 'Failed to add question');
+      }
+      const payload = (await res.json()) as { question?: { id: string } };
+      setNewQuestion('');
+      await loadQuestions();
+      if (payload.question?.id) setSelectedId(payload.question.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error adding question');
+    } finally {
+      setIsAddingQuestion(false);
+    }
+  }
 
   async function handleGenerate(qid: string) {
     setGeneratingId(qid);
@@ -435,14 +469,20 @@ export default function RfpReviewPage({ params }: { params: { id: string } }) {
         </div>
       ) : questions.length === 0 ? (
         <div className="flex flex-1 items-center justify-center px-6">
-          <div className="max-w-md text-center">
+          <div className="w-full max-w-md text-center">
             <BookOpen className="mx-auto h-6 w-6 text-muted-foreground" />
-            <h1 className="mt-4 font-display text-2xl text-ink">No questions detected</h1>
+            <h1 className="mt-4 font-display text-2xl text-ink">No questions yet</h1>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              No distinct questions were found in this document. If it is reference material
-              (a glossary or cheat sheet), explore it from Document Retrieval instead.
+              Add a question to start drafting a grounded answer from your documents.
             </p>
-            <Button asChild variant="outline" className="mt-6">
+            <AddQuestionForm
+              value={newQuestion}
+              onChange={setNewQuestion}
+              onSubmit={handleAddQuestion}
+              isAdding={isAddingQuestion}
+              className="mt-6 text-left"
+            />
+            <Button asChild variant="outline" className="mt-4">
               <Link href="/dashboard">Back to workspace</Link>
             </Button>
           </div>
@@ -504,6 +544,13 @@ export default function RfpReviewPage({ params }: { params: { id: string } }) {
                   ))}
                 </select>
               )}
+
+              <AddQuestionForm
+                value={newQuestion}
+                onChange={setNewQuestion}
+                onSubmit={handleAddQuestion}
+                isAdding={isAddingQuestion}
+              />
             </div>
 
             <nav className="min-h-0 flex-1 overflow-y-auto" aria-label="Questions">
@@ -879,6 +926,41 @@ function QuestionPane({
         {a ? status.label : 'Unanswered'}
       </span>
     </div>
+  );
+}
+
+function AddQuestionForm({
+  value,
+  onChange,
+  onSubmit,
+  isAdding,
+  className = '',
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  isAdding: boolean;
+  className?: string;
+}) {
+  return (
+    <form onSubmit={onSubmit} className={`flex gap-2 ${className}`}>
+      <label htmlFor="new-question" className="sr-only">
+        Add a question
+      </label>
+      <input
+        id="new-question"
+        type="text"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="Add a question…"
+        disabled={isAdding}
+        className="h-9 min-w-0 flex-1 rounded-md border border-input bg-card px-3 text-[13px] text-foreground outline-none transition placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/30"
+      />
+      <Button type="submit" size="sm" disabled={isAdding} className="h-9 shrink-0 px-2.5">
+        {isAdding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+        <span className="sr-only sm:not-sr-only">Add</span>
+      </Button>
+    </form>
   );
 }
 

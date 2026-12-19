@@ -16,7 +16,6 @@ function getMatchLabel(score: number) {
 
 export function RetrievalSearch({ documents }: { documents: SearchDocument[] }) {
   const [query, setQuery] = useState('');
-  const [selectedRfpId, setSelectedRfpId] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searched, setSearched] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
@@ -42,7 +41,7 @@ export function RetrievalSearch({ documents }: { documents: SearchDocument[] }) 
       const response = await fetch('/api/retrieval/search', {
         method: 'POST',
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: trimmedQuery, rfpId: selectedRfpId || undefined }),
+        body: JSON.stringify({ query: trimmedQuery }),
       });
       const payload = await response.json() as { results?: SearchResult[]; notice?: string; error?: string };
       if (!response.ok) throw new Error(payload.error || 'Search failed.');
@@ -97,19 +96,6 @@ export function RetrievalSearch({ documents }: { documents: SearchDocument[] }) 
               disabled={isSearching}
             />
           </div>
-          <label htmlFor="retrieval-rfp" className="sr-only">Limit search to a document</label>
-          <select
-            id="retrieval-rfp"
-            value={selectedRfpId}
-            onChange={(event) => setSelectedRfpId(event.target.value)}
-            className="h-10 rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
-            disabled={isSearching}
-          >
-            <option value="">All ready documents</option>
-            {documents.map((document) => (
-              <option key={document.id} value={document.id}>{document.title}</option>
-            ))}
-          </select>
           <Button type="submit" disabled={isSearching} className="shrink-0">
             {isSearching && <Loader2 className="h-4 w-4 animate-spin" />}
             {isSearching ? 'Searching…' : 'Search'}

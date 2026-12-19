@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { extractDocument, QuestionExtractionAgent, ensureBufferPolyfill } from '@repo/ingestion';
+import { extractDocument, ensureBufferPolyfill } from '@repo/ingestion';
 import { RetrievalAgent } from '@repo/retrieval';
-import { NvidiaNimCompletionProvider } from '@repo/shared';
 
 ensureBufferPolyfill();
 
@@ -105,35 +104,6 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     const chunkedAt = new Date().toISOString();
     const embeddedAt = new Date().toISOString();
 
-    // Extract questions using QuestionExtractionAgent
-    const nimApiKey = process.env.NVIDIA_NIM_API_KEY;
-    const nimEndpoint = process.env.NVIDIA_NIM_ENDPOINT || 'https://integrate.api.nvidia.com/v1';
-    const nimModel = process.env.NVIDIA_LLM_MODEL;
-
-    const llmProvider = nimApiKey && nimModel
-      ? new NvidiaNimCompletionProvider(nimApiKey, nimEndpoint, nimModel)
-      : undefined;
-
-    const questionExtractor = new QuestionExtractionAgent(llmProvider);
-    const extractionResult = await questionExtractor.extractQuestions(extracted.text, rfp.id);
-    const questions = extractionResult.success && extractionResult.data ? extractionResult.data : [];
-
-    if (questions.length > 0) {
-      await adminClient.from('answers').delete().eq('rfpId', rfp.id);
-      await adminClient.from('questions').delete().eq('rfp_id', rfp.id);
-      await adminClient.from('questions').insert(
-        questions.map((q) => ({
-          id: q.id,
-          rfp_id: rfp.id,
-          question_text: q.questionText,
-          section: q.section,
-          question_order: q.order,
-          question_type: q.type,
-          metadata: q.metadata,
-        }))
-      );
-    }
-
     const { error: readyError } = await adminClient.from('rfps').update({
       status: 'ready',
       chunkCount: chunks.length,
@@ -149,7 +119,6 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       id: rfp.id,
       status: 'ready',
       chunkCount: chunks.length,
-      questionCount: questions.length,
       warnings: extracted.warnings,
     });
   } catch (error) {
